@@ -4,7 +4,11 @@ import java.util.Objects;
 import java.util.UUID;
 
 public final class Exercise {
-
+    public static final int MIN_INTENSITY = 0;
+    public static final int MAX_INTENSITY = 10;
+    public static final int MIN_SAFE_HR = 40;
+    public static final int MAX_SAFE_HR = 220;
+    
     private final UUID id;
     private final String name;
     private final AnatomicalDistrict district;
@@ -79,11 +83,45 @@ public final class Exercise {
         public Builder intensity(int intensity) { this.intensity = intensity; return this; }
         public Builder maxSafeHeartRate(int maxSafeHeartRate) { this.maxSafeHeartRate = maxSafeHeartRate; return this; }
 
-        public Exercise build() {
+                public Exercise build() {
+            validate();
             if (id == null) {
                 id = UUID.randomUUID();
             }
             return new Exercise(this);
+        }
+
+        private void validate() {
+            if (name == null || name.isBlank()) {
+                throw new IllegalArgumentException("Exercise name is required.");
+            }
+            if (district == null) {
+                throw new IllegalArgumentException("Anatomical district is required.");
+            }
+            if (durationSeconds != null && targetRepetitions != null) {
+                throw new IllegalArgumentException(
+                        "Specify either duration or repetitions, not both.");
+            }
+            if (durationSeconds == null && targetRepetitions == null) {
+                throw new IllegalArgumentException(
+                        "Specify either duration or repetitions.");
+            }
+            if (durationSeconds != null && durationSeconds <= 0) {
+                throw new IllegalArgumentException(
+                        "Duration must be greater than 0 seconds.");
+            }
+            if (targetRepetitions != null && targetRepetitions <= 0) {
+                throw new IllegalArgumentException(
+                        "Repetitions must be greater than 0.");
+            }
+            if (intensity < MIN_INTENSITY || intensity > MAX_INTENSITY) {
+                throw new IllegalArgumentException(
+                        "Intensity must be between " + MIN_INTENSITY + " and " + MAX_INTENSITY + ".");
+            }
+            if (maxSafeHeartRate < MIN_SAFE_HR || maxSafeHeartRate > MAX_SAFE_HR) {
+                throw new IllegalArgumentException(
+                        "Max safe heart rate must be between " + MIN_SAFE_HR + " and " + MAX_SAFE_HR + " bpm.");
+            }
         }
     }
 }
