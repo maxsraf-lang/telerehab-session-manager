@@ -100,7 +100,7 @@ small interface `ExerciseUsageChecker` (`findProtocolsUsing(exerciseId)`), imple
 | `Exercise` | Immutable, created with a Builder. Fields: `id` (UUID), `name`, `district` (`AnatomicalDistrict`), `durationSeconds` **or** `targetRepetitions` (> 0), `intensity` (0..10), `maxSafeHeartRate` (40..220 BPM, D-01). Edited with `toBuilder()`, which keeps the same `id` |
 | `AnatomicalDistrict` | `UPPER_LIMB`, `LOWER_LIMB`, `CORE`, `CARDIO` |
 | `ExerciseCatalog` | `add`, `getAll`, `findById`, `update(id, exercise)`, `remove(id)` (blocked if the exercise is used, D-02) |
-| `TherapyProtocol` | `id` (UUID), `name` (unique, case-insensitive, D-03), `targetProfile` (`ClinicalProfile`), ordered list of `ProtocolItem` with `getItems`, `addExercise(exerciseId)`, `removeItem(position)` |
+| `TherapyProtocol` | `id` (UUID), `name` (unique, case-insensitive, D-03), `targetProfile` (`ClinicalProfile`), ordered list of `ProtocolItem` with `getItems`, `getExerciseIds` (ordered ids, resolved through the catalog), `addExercise(exerciseId)`, `removeItem(position)` |
 | `ProtocolItem` / `ExerciseItem` | An occurrence of a catalog exercise in a protocol: `exerciseId` and optional override values (duration, repetitions, intensity, US-27). The same exercise can appear more than once (D-04); a protocol **references** catalog exercises and never copies them (D-05) |
 | `ProtocolService` | `create`, `getAll`, `delete`, `findProtocolsUsing(exerciseId)` |
 | `ClinicalProfile` | Profile-specific parameters of the simulated patient |
@@ -147,3 +147,17 @@ before and after the refactoring, so that the behavior is preserved. New tests c
 a constructor parameter of `PatientTelemetrySimulator`; the existing constructors keep 0.85 as the
 default, so the behavior and the existing tests are unchanged. The UI and the session never contain
 the threshold value.
+
+## 6. Decisions applied in Sprint 1
+
+Decisions taken in the Pre-Game for the Sprint 1 stories (full list in the "Decisions" sheet of
+`docs/Telerehab_Product_Backlog.xlsx`). Each row says where the decision is enforced, so that it can be
+checked in the code and in the tests.
+
+| ID | Stories | Decision | Status | Where it is enforced |
+| --- | --- | --- | --- | --- |
+| D-01 | US-01 | Max safe HR valid range 40-220 BPM inclusive (same bounds as the simulator) | Proposed | `Exercise.Builder` validation (`MIN_SAFE_HR`, `MAX_SAFE_HR`) |
+| D-02 | US-05 | Deleting an exercise used in a protocol is blocked; the message lists the protocols | Proposed | `ExerciseCatalog.remove` through `ExerciseUsageChecker`, implemented by `ProtocolService.findProtocolsUsing` (D-25) |
+| D-03 | US-06 | Duplicate protocol names are rejected (case-insensitive) | Proposed | `ProtocolService.create`, not in `TherapyProtocol`: the check needs every protocol |
+| D-04 | US-10 | The same exercise can be added more than once to a protocol | Proposed | `TherapyProtocol.addExercise`; each occurrence is a distinct `ExerciseItem` (no `equals` override), so removal by position (US-11) removes only the selected one |
+| D-05 | US-04, US-27 | Protocols reference catalog exercises by id; a protocol item may store override values | Reference by id: applied. Override values: to decide with the professor | `ExerciseItem` stores only `exerciseId`; override values will be added with US-27 only if D-05 is confirmed |
