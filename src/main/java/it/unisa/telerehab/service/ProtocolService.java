@@ -1,11 +1,13 @@
 package it.unisa.telerehab.service;
 
 import edu.unisa.medsim.ClinicalProfile;
+import it.unisa.telerehab.model.ExerciseItem;
 import it.unisa.telerehab.model.TherapyProtocol;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Application service that owns the therapy protocols (in memory).
@@ -14,7 +16,7 @@ import java.util.List;
  * (decision D-03); the rules of a single protocol stay in {@link TherapyProtocol}.
  * One instance is shared by all the views (composition root in {@code MainApp}).
  */
-public class ProtocolService {
+public class ProtocolService implements ExerciseUsageChecker {
 
     public static final String DUPLICATE_NAME_MESSAGE = "A protocol with this name already exists: ";
 
@@ -45,6 +47,22 @@ public class ProtocolService {
      */
     public List<TherapyProtocol> getAll() {
         return Collections.unmodifiableList(protocols);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Uses {@link TherapyProtocol#getExerciseIds()}, so exercises inside future Therapy Modules
+     * (Composite) are found without changing this method.
+     */
+    @Override
+    public List<TherapyProtocol> findProtocolsUsing(UUID exerciseId) {
+        if (exerciseId == null) {
+            throw new IllegalArgumentException(ExerciseItem.EXERCISE_ID_REQUIRED_MESSAGE);
+        }
+        return protocols.stream()
+                .filter(p -> p.getExerciseIds().contains(exerciseId))
+                .toList();
     }
 
     private boolean existsWithName(String name) {
