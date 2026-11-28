@@ -12,7 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Tests for the items of a protocol: C-06 (US-09), C-07 (US-10), C-08 (US-11). */
-class TherapyProtocolItemsTest {
+class TherapyProtocolItemTest {
 
     private static final UUID SQUAT = UUID.randomUUID();
     private static final UUID PLANK = UUID.randomUUID();
