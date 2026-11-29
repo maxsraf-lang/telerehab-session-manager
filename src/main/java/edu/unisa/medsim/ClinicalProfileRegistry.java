@@ -23,11 +23,15 @@ public final class ClinicalProfileRegistry {
 
     private final Map<String, ClinicalProfile> profilesByName = new LinkedHashMap<>();
 
-    /** Creates a registry containing the four profiles of the provided simulator. */
+    /**
+     * Creates a registry containing the four profiles of the provided simulator
+     * and the HYPERTENSIVE profile (US-13).
+     */
     public ClinicalProfileRegistry() {
         for (ClinicalProfileType type : ClinicalProfileType.values()) {
             register(type);
         }
+        register(new HypertensiveProfile());
     }
 
     /**

@@ -20,12 +20,14 @@ class ClinicalProfileRegistryTest {
     }
 
     @Test
-    void containsTheFourProvidedProfilesInOrder() {
+    void containsTheFourProvidedProfilesAndHypertensiveInOrder() {
         List<ClinicalProfile> all = registry.getAll();
 
-        assertEquals(4, all.size());
+        assertEquals(5, all.size());
         assertEquals(List.of(ClinicalProfileType.ATHLETIC, ClinicalProfileType.CARDIAC_REHAB,
-                ClinicalProfileType.FRAGILE_ELDERLY, ClinicalProfileType.PULMONARY_COPD), all);
+                ClinicalProfileType.FRAGILE_ELDERLY, ClinicalProfileType.PULMONARY_COPD),
+                all.subList(0, 4));
+        assertEquals(HypertensiveProfile.NAME, all.get(4).name());
     }
 
     @Test
