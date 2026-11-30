@@ -1,5 +1,6 @@
 package it.unisa.telerehab.service;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,7 @@ public class ExerciseCatalog {
     public static final String ID_REQUIRED_MESSAGE = "Exercise id must not be null.";
     public static final String EXERCISE_NOT_FOUND_MESSAGE = "No exercise in the catalog with id ";
     public static final String USAGE_CHECKER_REQUIRED_MESSAGE = "Exercise usage checker is required.";
+    public static final String LISTENER_REQUIRED_MESSAGE = "Catalog listener is required.";
     public static final String ID_MISMATCH_MESSAGE =
             "The edited exercise must keep the id of the exercise it replaces: ";
 
@@ -31,6 +33,7 @@ public class ExerciseCatalog {
 
     private final Map<UUID, Exercise> exercises = new LinkedHashMap<>();
     private final ExerciseUsageChecker usageChecker;
+    private final List<CatalogListener> listeners = new ArrayList<>();
 
     /**
      * Creates a catalog not linked to any protocol: every exercise can be removed.
@@ -60,6 +63,7 @@ public class ExerciseCatalog {
                     "An exercise with id " + exercise.getId() + " already exists.");
         }
         exercises.put(exercise.getId(), exercise);
+        notifyListeners();
     }
 
     public List<Exercise> getAll() {
@@ -96,6 +100,7 @@ public class ExerciseCatalog {
         }
         // put on an existing key keeps the insertion order of LinkedHashMap.
         exercises.put(id, exercise);
+        notifyListeners();
     }
 
     /**
@@ -114,7 +119,29 @@ public class ExerciseCatalog {
         if (!usingProtocols.isEmpty()) {
             throw new ExerciseInUseException(usingProtocols);
         }
-        return exercises.remove(id);
+        Exercise removed = exercises.remove(id);
+        notifyListeners();
+        return removed;
+    }
+
+    /**
+     * Registers an observer that is told about every successful change of the catalog
+     * (add, update, remove). A rejected operation changes nothing and notifies nobody.
+     *
+     * @param listener the observer, not null
+     * @throws IllegalArgumentException if {@code listener} is null
+     */
+    public void addListener(CatalogListener listener) {
+        if (listener == null) {
+            throw new IllegalArgumentException(LISTENER_REQUIRED_MESSAGE);
+        }
+        listeners.add(listener);
+    }
+
+    private void notifyListeners() {
+        for (CatalogListener listener : listeners) {
+            listener.catalogChanged();
+        }
     }
 
     /** Shared check of update and remove: the id must name an exercise of the catalog. */

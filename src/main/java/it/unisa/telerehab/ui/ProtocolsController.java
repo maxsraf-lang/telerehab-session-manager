@@ -109,8 +109,7 @@ public class ProtocolsController {
             }
         });
 
-        // C-07 (US-10): the catalog is read again every time the list opens, so exercises created
-        // in the Catalog tab appear without restarting (an Observer is planned for Sprint 2).
+        // C-07 (US-10): exercises chosen from the catalog by name.
         catalogChoice.setConverter(new StringConverter<>() {
             @Override
             public String toString(Exercise exercise) {
@@ -122,7 +121,9 @@ public class ProtocolsController {
                 return null; // the combo box is not editable
             }
         });
-        catalogChoice.setOnShowing(event -> refreshCatalogChoice());
+        // Observer: when an exercise is added, edited or deleted in the Catalog tab, this tab
+        // updates the names shown and the exercises that can be chosen.
+        catalog.addListener(this::onCatalogChanged);
 
         // Buttons are enabled only when their action is possible.
         BooleanBinding noProtocolSelected =
@@ -186,6 +187,11 @@ public class ProtocolsController {
         if (protocol == null || exercise == null) {
             return; // not reachable: the Add button is disabled in this case
         }
+        if (catalog.findById(exercise.getId()).isEmpty()) {
+            // D-02: a protocol must never reference an exercise that is not in the catalog.
+            catalogChoice.setValue(null);
+            return;
+        }
         // Sprint 2 (US-28): this call becomes an undoable command.
         protocol.addExercise(exercise.getId());
         showItems(protocol);
@@ -211,6 +217,21 @@ public class ProtocolsController {
 
     private void refreshCatalogChoice() {
         catalogChoice.getItems().setAll(catalog.getAll());
+    }
+
+    /**
+     * Called by the catalog after every change. Reloads the exercises that can be chosen, keeps
+     * the current choice only if it still exists (with its new values), and redraws the items so
+     * that edited names are shown.
+     */
+    private void onCatalogChanged() {
+        Exercise chosen = catalogChoice.getValue();
+        refreshCatalogChoice();
+        catalogChoice.setValue(null); // forces the combo box to redraw an edited name
+        if (chosen != null) {
+            catalog.findById(chosen.getId()).ifPresent(catalogChoice::setValue);
+        }
+        itemList.refresh();
     }
 
     /** C-06 (US-09): shows the items of the protocol in prescribed order, or an informative message. */
