@@ -9,6 +9,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
 import javafx.scene.Scene;
+import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.stage.Modality;
@@ -27,6 +28,7 @@ public class CatalogController {
     static final String NEW_EXERCISE_WINDOW_TITLE = "New exercise";
     static final String CATALOG_REQUIRED_MESSAGE = "Exercise catalog is required.";
     static final String VIEW_LOADER_REQUIRED_MESSAGE = "View loader is required.";
+    static final String EMPTY_CATALOG_MESSAGE = "No exercises yet. Click 'New exercise' to create one.";
 
     private final ExerciseCatalog catalog;
     private final ViewLoader viewLoader;
@@ -60,6 +62,7 @@ public class CatalogController {
                 cell -> new SimpleStringProperty(cell.getValue().getDistrict().getDisplayName()));
         intensityColumn.setCellValueFactory(
                 cell -> new ReadOnlyObjectWrapper<>(cell.getValue().getIntensity()));
+                exerciseTable.setPlaceholder(new Label(EMPTY_CATALOG_MESSAGE));
         refresh();
     }
 
