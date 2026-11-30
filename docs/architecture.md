@@ -82,6 +82,9 @@ the available profiles through `ClinicalProfileRegistry`.
 small interface `ExerciseUsageChecker` (`findProtocolsUsing(exerciseId)`), implemented by
 `ProtocolService`. `ProtocolService` uses the catalog, but the catalog never depends on
 `ProtocolService` directly (Dependency Inversion).
+`MainApp` passes the `ProtocolService` to the `ExerciseCatalog` constructor. A blocked deletion
+throws `ExerciseInUseException`, whose message lists the protocols, so the UI can show it as it is
+(US-05). The no-argument constructor builds a catalog not linked to any protocol (unit tests).
 
 ## 3. Design patterns
 

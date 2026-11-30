@@ -7,20 +7,49 @@ import java.util.Optional;
 import java.util.UUID;
 
 import it.unisa.telerehab.model.Exercise;
+import it.unisa.telerehab.model.TherapyProtocol;
 
 /**
  * In-memory catalog of exercises. Keeps insertion order.
  * A single instance is created by MainApp and shared by all controllers.
+ * <p>
+ * To block the deletion of an exercise used in a protocol (D-02) the catalog asks an
+ * {@link ExerciseUsageChecker}, implemented by {@code ProtocolService}: the catalog never depends
+ * on {@code ProtocolService} directly, so there is no dependency cycle (D-25).
  */
 public class ExerciseCatalog {
 
     public static final String EXERCISE_REQUIRED_MESSAGE = "Exercise must not be null.";
     public static final String ID_REQUIRED_MESSAGE = "Exercise id must not be null.";
     public static final String EXERCISE_NOT_FOUND_MESSAGE = "No exercise in the catalog with id ";
+    public static final String USAGE_CHECKER_REQUIRED_MESSAGE = "Exercise usage checker is required.";
     public static final String ID_MISMATCH_MESSAGE =
             "The edited exercise must keep the id of the exercise it replaces: ";
 
+    /** Used by a catalog that is not linked to any protocol, for example in unit tests. */
+    private static final ExerciseUsageChecker NO_PROTOCOLS = exerciseId -> List.of();
+
     private final Map<UUID, Exercise> exercises = new LinkedHashMap<>();
+    private final ExerciseUsageChecker usageChecker;
+
+    /**
+     * Creates a catalog not linked to any protocol: every exercise can be removed.
+     * The application uses {@link #ExerciseCatalog(ExerciseUsageChecker)}.
+     */
+    public ExerciseCatalog() {
+        this(NO_PROTOCOLS);
+    }
+
+    /**
+     * @param usageChecker tells which protocols use an exercise, not null
+     * @throws IllegalArgumentException if {@code usageChecker} is null
+     */
+    public ExerciseCatalog(ExerciseUsageChecker usageChecker) {
+        if (usageChecker == null) {
+            throw new IllegalArgumentException(USAGE_CHECKER_REQUIRED_MESSAGE);
+        }
+        this.usageChecker = usageChecker;
+    }
 
     public void add(Exercise exercise) {
         if (exercise == null) {
@@ -70,15 +99,21 @@ public class ExerciseCatalog {
     }
 
     /**
-     * Removes an exercise from the catalog (US-05).
+     * Removes an exercise from the catalog (US-05). The removal is blocked if at least one
+     * protocol uses the exercise (D-02), because the protocol would reference a missing exercise.
      *
      * @param id id of the exercise to remove, not null
      * @return the removed exercise
-     * @throws IllegalArgumentException if {@code id} is null or no exercise has this id;
-     *                                  the catalog is unchanged
+     * @throws IllegalArgumentException if {@code id} is null or no exercise has this id
+     * @throws ExerciseInUseException   if some protocols use the exercise; its message lists them
+     *                                  (in every error case the catalog is unchanged)
      */
     public Exercise remove(UUID id) {
         requireExisting(id);
+        List<TherapyProtocol> usingProtocols = usageChecker.findProtocolsUsing(id);
+        if (!usingProtocols.isEmpty()) {
+            throw new ExerciseInUseException(usingProtocols);
+        }
         return exercises.remove(id);
     }
 

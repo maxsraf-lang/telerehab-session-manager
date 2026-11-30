@@ -38,9 +38,12 @@ public class MainApp extends Application {
     private static ViewLoader createViewLoader() {
         ControllerFactory controllerFactory = new ControllerFactory();
         ViewLoader viewLoader = new ViewLoader(controllerFactory);
+        ProtocolService protocolService = new ProtocolService();
+        // The catalog asks the protocol service whether an exercise is used (D-02, D-25).
+        ExerciseCatalog catalog = new ExerciseCatalog(protocolService);
         controllerFactory
-                .register(ExerciseCatalog.class, new ExerciseCatalog())
-                .register(ProtocolService.class, new ProtocolService())
+                .register(ExerciseCatalog.class, catalog)
+                .register(ProtocolService.class, protocolService)
                 // Registered too, so that a controller can open dialogs with the same factory.
                 .register(ViewLoader.class, viewLoader);
         return viewLoader;
