@@ -29,6 +29,8 @@ public class CatalogController {
     static final String CATALOG_REQUIRED_MESSAGE = "Exercise catalog is required.";
     static final String VIEW_LOADER_REQUIRED_MESSAGE = "View loader is required.";
     static final String EMPTY_CATALOG_MESSAGE = "No exercises yet. Click 'New exercise' to create one.";
+    static final String NOT_SET = "-";
+    static final String EMPTY = "";
 
     private final ExerciseCatalog catalog;
     private final ViewLoader viewLoader;
@@ -37,6 +39,12 @@ public class CatalogController {
     @FXML private TableColumn<Exercise, String> nameColumn;
     @FXML private TableColumn<Exercise, String> districtColumn;
     @FXML private TableColumn<Exercise, Integer> intensityColumn;
+    @FXML private Label nameValue;
+    @FXML private Label districtValue;
+    @FXML private Label durationValue;
+    @FXML private Label repetitionsValue;
+    @FXML private Label intensityValue;
+    @FXML private Label maxHeartRateValue;
 
     /**
      * @param catalog    the shared exercise catalog, not null
@@ -63,6 +71,9 @@ public class CatalogController {
         intensityColumn.setCellValueFactory(
                 cell -> new ReadOnlyObjectWrapper<>(cell.getValue().getIntensity()));
                 exerciseTable.setPlaceholder(new Label(EMPTY_CATALOG_MESSAGE));
+                exerciseTable.getSelectionModel().selectedItemProperty()
+                .addListener((obs, oldSelection, newSelection) -> showDetails(newSelection));
+        showDetails(null);
         refresh();
     }
 
@@ -75,7 +86,34 @@ public class CatalogController {
     private void refresh() {
         exerciseTable.setItems(FXCollections.observableArrayList(catalog.getAll()));
     }
+    /**
+     * Shows all the parameters of the selected exercise in the details panel (B-12, US-03).
+     *
+     * @param exercise the selected exercise, or null to empty the panel
+     */
+    private void showDetails(Exercise exercise) {
+        if (exercise == null) {
+            nameValue.setText(EMPTY);
+            districtValue.setText(EMPTY);
+            durationValue.setText(EMPTY);
+            repetitionsValue.setText(EMPTY);
+            intensityValue.setText(EMPTY);
+            maxHeartRateValue.setText(EMPTY);
+            return;
+        }
+        nameValue.setText(exercise.getName());
+        districtValue.setText(exercise.getDistrict().getDisplayName());
+        durationValue.setText(valueOrNotSet(exercise.getDurationSeconds()));
+        repetitionsValue.setText(valueOrNotSet(exercise.getTargetRepetitions()));
+        intensityValue.setText(String.valueOf(exercise.getIntensity()));
+        maxHeartRateValue.setText(String.valueOf(exercise.getMaxSafeHeartRate()));
+    }
 
+    /** Duration and repetitions are optional: exactly one of them is null. */
+    private static String valueOrNotSet(Integer value) {
+        return (value == null) ? NOT_SET : String.valueOf(value);
+    }
+    
     /**
      * Opens the exercise form in a modal window, waits until it is closed and then refreshes
      * the table. Also meant for the Edit button (D-06):
