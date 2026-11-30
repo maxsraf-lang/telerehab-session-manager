@@ -14,7 +14,8 @@
 
 <!--
     Protocols tab.
-    Left:  protocols list with name and patient profile (C-04, US-07) and the New protocol button (C-03, US-06).
+    Left:  protocols list with name and patient profile (C-04, US-07), the New protocol button (C-03, US-06)
+           and the Delete protocol button with confirmation (C-05, US-08).
     Right: exercises of the selected protocol in prescribed order (C-06, US-09),
            Remove selected (C-08, US-11) and Add from catalog (C-07, US-10).
 -->
@@ -31,6 +32,7 @@
             <Label text="Therapy protocols" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Button text="New protocol" onAction="#onNewProtocol"/>
+            <Button fx:id="deleteButton" text="Delete protocol" onAction="#onDeleteProtocol"/>
         </HBox>
     </top>
     <center>

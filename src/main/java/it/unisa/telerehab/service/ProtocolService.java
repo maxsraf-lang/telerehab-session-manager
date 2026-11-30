@@ -19,6 +19,8 @@ import java.util.UUID;
 public class ProtocolService implements ExerciseUsageChecker {
 
     public static final String DUPLICATE_NAME_MESSAGE = "A protocol with this name already exists: ";
+    public static final String PROTOCOL_ID_REQUIRED_MESSAGE = "Protocol id is required.";
+    public static final String PROTOCOL_NOT_FOUND_MESSAGE = "No protocol with id ";
 
     private final List<TherapyProtocol> protocols = new ArrayList<>();
 
@@ -47,6 +49,24 @@ public class ProtocolService implements ExerciseUsageChecker {
      */
     public List<TherapyProtocol> getAll() {
         return Collections.unmodifiableList(protocols);
+    }
+
+    /**
+     * Deletes a protocol (US-08). The catalog exercises are not touched: the protocol only
+     * references them (D-05). Not undoable (US-28 does not list it), so nothing is returned.
+     *
+     * @param protocolId id of the protocol to delete, not null
+     * @throws IllegalArgumentException if the id is null or no protocol has this id;
+     *                                  in both cases nothing changes
+     */
+    public void delete(UUID protocolId) {
+        if (protocolId == null) {
+            throw new IllegalArgumentException(PROTOCOL_ID_REQUIRED_MESSAGE);
+        }
+        boolean removed = protocols.removeIf(p -> p.getId().equals(protocolId));
+        if (!removed) {
+            throw new IllegalArgumentException(PROTOCOL_NOT_FOUND_MESSAGE + protocolId);
+        }
     }
 
     /**

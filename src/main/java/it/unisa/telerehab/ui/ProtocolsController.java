@@ -10,7 +10,9 @@ import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.fxml.FXML;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -27,7 +29,8 @@ import javafx.util.StringConverter;
  * It only translates user actions into calls to the service and the model, and shows their
  * results: every rule (validation, duplicates, positions) lives in {@link ProtocolService} and
  * {@link TherapyProtocol}, which are covered by unit tests.
- * Covers C-04 (US-07), C-03 entry point (US-06), C-06 (US-09), C-07 (US-10), C-08 (US-11).
+ * Covers C-04 (US-07), C-03 entry point (US-06), C-05 (US-08), C-06 (US-09), C-07 (US-10),
+ * C-08 (US-11).
  */
 public class ProtocolsController {
 
@@ -46,6 +49,11 @@ public class ProtocolsController {
     static final String NAMES_SEPARATOR = ", ";
     static final String POSITION_SEPARATOR = ". ";
     static final String EMPTY = "";
+    static final String DELETE_WINDOW_TITLE = "Delete protocol";
+    static final String DELETE_QUESTION_PREFIX = "Delete the protocol '";
+    static final String DELETE_QUESTION_SUFFIX = "'?";
+    static final String DELETE_EXPLANATION =
+            "The exercises stay in the catalog. This cannot be undone.";
 
     private final ProtocolService protocolService;
     private final ExerciseCatalog catalog;
@@ -54,6 +62,7 @@ public class ProtocolsController {
     @FXML private TableView<TherapyProtocol> protocolTable;
     @FXML private TableColumn<TherapyProtocol, String> nameColumn;
     @FXML private TableColumn<TherapyProtocol, String> profileColumn;
+    @FXML private Button deleteButton;
     @FXML private Label detailTitle;
     @FXML private ListView<ProtocolItem> itemList;
     @FXML private Button removeButton;
@@ -118,6 +127,7 @@ public class ProtocolsController {
         // Buttons are enabled only when their action is possible.
         BooleanBinding noProtocolSelected =
                 protocolTable.getSelectionModel().selectedItemProperty().isNull();
+        deleteButton.disableProperty().bind(noProtocolSelected);
         catalogChoice.disableProperty().bind(noProtocolSelected);
         addButton.disableProperty().bind(
                 noProtocolSelected.or(catalogChoice.valueProperty().isNull()));
@@ -142,6 +152,30 @@ public class ProtocolsController {
         refreshProtocols();
         form.controller().getCreatedProtocol()
                 .ifPresent(created -> protocolTable.getSelectionModel().select(created));
+    }
+
+    /**
+     * C-05 (US-08): deletes the selected protocol only after confirmation; on Cancel nothing
+     * changes. The catalog is not touched.
+     */
+    @FXML
+    private void onDeleteProtocol() {
+        TherapyProtocol protocol = protocolTable.getSelectionModel().getSelectedItem();
+        if (protocol == null) {
+            return; // not reachable: the Delete button is disabled in this case
+        }
+        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
+        confirmation.initOwner(protocolTable.getScene().getWindow());
+        confirmation.setTitle(DELETE_WINDOW_TITLE);
+        confirmation.setHeaderText(
+                DELETE_QUESTION_PREFIX + protocol.getName() + DELETE_QUESTION_SUFFIX);
+        confirmation.setContentText(DELETE_EXPLANATION);
+        confirmation.showAndWait()
+                .filter(ButtonType.OK::equals)
+                .ifPresent(ok -> {
+                    protocolService.delete(protocol.getId());
+                    refreshProtocols(); // the selection is cleared, so the detail panel empties too
+                });
     }
 
     /** C-07 (US-10): appends the chosen catalog exercise; it can be added more than once (D-04). */
