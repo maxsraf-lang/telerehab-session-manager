@@ -1,5 +1,6 @@
 package it.unisa.telerehab.app;
 
+import edu.unisa.medsim.ClinicalProfileRegistry;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
 import it.unisa.telerehab.ui.ViewLoader;
@@ -41,9 +42,12 @@ public class MainApp extends Application {
         ProtocolService protocolService = new ProtocolService();
         // The catalog asks the protocol service whether an exercise is used (D-02, D-25).
         ExerciseCatalog catalog = new ExerciseCatalog(protocolService);
+        // The create protocol form offers only registered profiles (US-06, C-03).
+        ClinicalProfileRegistry profileRegistry = new ClinicalProfileRegistry();
         controllerFactory
                 .register(ExerciseCatalog.class, catalog)
                 .register(ProtocolService.class, protocolService)
+                .register(ClinicalProfileRegistry.class, profileRegistry)
                 // Registered too, so that a controller can open dialogs with the same factory.
                 .register(ViewLoader.class, viewLoader);
         return viewLoader;
