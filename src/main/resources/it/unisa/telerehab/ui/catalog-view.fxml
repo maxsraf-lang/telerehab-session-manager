@@ -5,7 +5,6 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
-<?import javafx.scene.control.cell.PropertyValueFactory?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
@@ -25,7 +24,7 @@
             <padding>
                 <Insets bottom="12"/>
             </padding>
-            <Label text="Exercise catalog" style="-fx-font-size: 16px; -fx-font-weight: bold; -fx-padding: 0 0 5 0;"/>
+            <Label text="Exercise catalog" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Button text="New exercise" onAction="#onNewExercise"/>
         </HBox>
@@ -36,22 +35,10 @@
             <columnResizePolicy>
                 <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS"/>
             </columnResizePolicy>
-            <columns>
-                <TableColumn text="Name">
-                    <cellValueFactory>
-                        <PropertyValueFactory property="name"/>
-                    </cellValueFactory>
-                </TableColumn>
-                <TableColumn text="District">
-                    <cellValueFactory>
-                        <PropertyValueFactory property="district"/>
-                    </cellValueFactory>
-                </TableColumn>
-                <TableColumn text="Intensity">
-                    <cellValueFactory>
-                        <PropertyValueFactory property="intensity"/>
-                    </cellValueFactory>
-                </TableColumn>
+                        <columns>
+                <TableColumn fx:id="nameColumn" text="Name"/>
+                <TableColumn fx:id="districtColumn" text="District"/>
+                <TableColumn fx:id="intensityColumn" text="Intensity"/>
             </columns>
         </TableView>
     </center>
