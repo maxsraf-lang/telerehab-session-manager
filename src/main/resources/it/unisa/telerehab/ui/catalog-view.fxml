@@ -30,6 +30,7 @@
             <Label text="Exercise catalog" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Button text="New exercise" onAction="#onNewExercise"/>
+            <Button fx:id="editButton" text="Edit" onAction="#onEditExercise"/>
         </HBox>
     </top>
 

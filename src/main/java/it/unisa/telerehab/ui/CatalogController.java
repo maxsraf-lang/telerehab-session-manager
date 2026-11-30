@@ -9,6 +9,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -26,6 +27,7 @@ public class CatalogController {
 
     static final String EXERCISE_FORM_VIEW = "exercise-form-view.fxml";
     static final String NEW_EXERCISE_WINDOW_TITLE = "New exercise";
+    static final String EDIT_EXERCISE_WINDOW_TITLE = "Edit exercise";
     static final String CATALOG_REQUIRED_MESSAGE = "Exercise catalog is required.";
     static final String VIEW_LOADER_REQUIRED_MESSAGE = "View loader is required.";
     static final String EMPTY_CATALOG_MESSAGE = "No exercises yet. Click 'New exercise' to create one.";
@@ -35,6 +37,7 @@ public class CatalogController {
     private final ExerciseCatalog catalog;
     private final ViewLoader viewLoader;
 
+    @FXML private Button editButton;
     @FXML private TableView<Exercise> exerciseTable;
     @FXML private TableColumn<Exercise, String> nameColumn;
     @FXML private TableColumn<Exercise, String> districtColumn;
@@ -70,9 +73,12 @@ public class CatalogController {
                 cell -> new SimpleStringProperty(cell.getValue().getDistrict().getDisplayName()));
         intensityColumn.setCellValueFactory(
                 cell -> new ReadOnlyObjectWrapper<>(cell.getValue().getIntensity()));
-                exerciseTable.setPlaceholder(new Label(EMPTY_CATALOG_MESSAGE));
-                exerciseTable.getSelectionModel().selectedItemProperty()
+        exerciseTable.setPlaceholder(new Label(EMPTY_CATALOG_MESSAGE));
+        exerciseTable.getSelectionModel().selectedItemProperty()
                 .addListener((obs, oldSelection, newSelection) -> showDetails(newSelection));
+        // Edit is possible only on a selected exercise (D-06).
+        editButton.disableProperty().bind(
+                exerciseTable.getSelectionModel().selectedItemProperty().isNull());
         showDetails(null);
         refresh();
     }
@@ -82,9 +88,31 @@ public class CatalogController {
         openExerciseForm(NEW_EXERCISE_WINDOW_TITLE, form -> { });
     }
 
-    /** Reloads the table from the catalog, in catalog (insertion) order. */
+    /**
+     * D-06 (US-04): opens the same form used for creation, prefilled with the selected exercise.
+     * Validation and saving are the form's (B-07), so no code is duplicated here.
+     */
+    @FXML
+    private void onEditExercise() {
+        Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();
+        openExerciseForm(EDIT_EXERCISE_WINDOW_TITLE, form -> form.editExercise(selected));
+    }
+
+    /**
+     * Reloads the table from the catalog, in catalog (insertion) order, and selects again the
+     * exercise that was selected, if it is still in the catalog.
+     */
     private void refresh() {
+        Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();
         exerciseTable.setItems(FXCollections.observableArrayList(catalog.getAll()));
+        // The edited exercise equals the old one (same id), so the table would not redraw its
+        // row and would keep showing the old values: force every row to be redrawn.
+        exerciseTable.refresh();
+        // Exercise equality is by id, so after an edit the new version of the same exercise is
+        // selected and the details panel shows the updated values (US-03, US-04).
+        if (selected != null && exerciseTable.getItems().contains(selected)) {
+            exerciseTable.getSelectionModel().select(selected);
+        }
     }
     /**
      * Shows all the parameters of the selected exercise in the details panel (B-12, US-03).
@@ -116,8 +144,7 @@ public class CatalogController {
     
     /**
      * Opens the exercise form in a modal window, waits until it is closed and then refreshes
-     * the table. Also meant for the Edit button (D-06):
-     * {@code openExerciseForm("Edit exercise", form -> form.editExercise(selected))}.
+     * the table. Used by the New exercise and Edit buttons.
      *
      * @param windowTitle title of the form window
      * @param prepare     called with the form controller before the window is shown
