@@ -8,6 +8,9 @@
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.VBox?>
 
 <!--
     Catalog tab (B-08, US-02): table of the catalog exercises and the button that opens the
@@ -42,4 +45,37 @@
             </columns>
         </TableView>
     </center>
+
+    <right>
+        <VBox spacing="12" prefWidth="280">
+            <BorderPane.margin>
+                <Insets left="12"/>
+            </BorderPane.margin>
+            <Label text="Details" style="-fx-font-size: 14px; -fx-font-weight: bold;"/>
+            <GridPane hgap="12" vgap="8">
+                <columnConstraints>
+                    <ColumnConstraints minWidth="110"/>
+                    <ColumnConstraints hgrow="ALWAYS"/>
+                </columnConstraints>
+
+                <Label text="Name" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                <Label fx:id="nameValue" wrapText="true" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+
+                <Label text="District" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                <Label fx:id="districtValue" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+
+                <Label text="Duration (s)" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+                <Label fx:id="durationValue" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+
+                <Label text="Repetitions" GridPane.rowIndex="3" GridPane.columnIndex="0"/>
+                <Label fx:id="repetitionsValue" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+
+                <Label text="Intensity" GridPane.rowIndex="4" GridPane.columnIndex="0"/>
+                <Label fx:id="intensityValue" GridPane.rowIndex="4" GridPane.columnIndex="1"/>
+
+                <Label text="Max safe HR (bpm)" GridPane.rowIndex="5" GridPane.columnIndex="0"/>
+                <Label fx:id="maxHeartRateValue" GridPane.rowIndex="5" GridPane.columnIndex="1"/>
+            </GridPane>
+        </VBox>
+    </right>
 </BorderPane>
