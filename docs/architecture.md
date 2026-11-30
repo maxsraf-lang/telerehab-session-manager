@@ -63,6 +63,12 @@ Base package of the application: `it.unisa.telerehab`.
 **Composition root.** `MainApp` creates **one** `ExerciseCatalog` and **one** `ProtocolService` and
 passes them to the JavaFX controllers through the `FXMLLoader` controller factory, so that every
 view works on the same data (task D-02). Controllers never create services themselves.
+`ControllerFactory` (package `app`) calls the public constructor of a controller whose parameters
+are all registered services, so adding a controller never requires changing the factory. Every
+view, dialogs included, is loaded through `ui.ViewLoader`, which applies the same factory; a
+controller that opens a dialog asks for a `ViewLoader` in its constructor. The main window
+(`main-view.fxml`, D-01) is a `TabPane` that includes one FXML file per tab
+(`catalog-view.fxml`, `protocols-view.fxml`).
 
 **Upward notifications** (telemetry samples, state changes) use the Observer pattern
 (`SessionListener`), never a direct call from the session to the UI.

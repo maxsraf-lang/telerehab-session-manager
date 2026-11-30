@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.StackPane?>
+
+<!--
+    Placeholder of the Catalog tab (D-01).
+    B-08 (US-02) replaces this content with the catalog TableView and sets fx:controller.
+-->
+<StackPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1">
+    <Label text="Exercise catalog (US-02)"/>
+</StackPane>

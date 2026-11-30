@@ -1,24 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.geometry.Insets?>
-<?import javafx.scene.control.Button?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
 
-<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
-      fx:controller="it.unisa.telerehab.ui.HelloController"
-      spacing="16" alignment="CENTER">
-    <padding>
-        <Insets top="24" right="24" bottom="24" left="24"/>
-    </padding>
-
-    <Label text="Telerehab Session Manager" style="-fx-font-size: 20px; -fx-font-weight: bold;"/>
-    <Label text="Pre-Game check: CARDIAC_REHAB patient, intensity 6, seed 42"/>
-    <Label fx:id="sampleLabel" style="-fx-font-family: monospace;" wrapText="true"/>
-
-    <HBox spacing="12" alignment="CENTER">
-        <Button text="Step (+1 s)" onAction="#onStep" defaultButton="true"/>
-        <Button text="Reset" onAction="#onReset"/>
-    </HBox>
-</VBox>
+<!--
+    Main window (D-01): one tab per area of the application.
+    Each tab includes its own view, so a colleague who works on a tab edits only that view's
+    FXML file and never this one. Included views get their controllers from the same
+    controller factory as this file (D-02), so they all share the same services.
+-->
+<TabPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+         tabClosingPolicy="UNAVAILABLE">
+    <tabs>
+        <Tab text="Catalog">
+            <fx:include source="catalog-view.fxml"/>
+        </Tab>
+        <Tab text="Protocols">
+            <fx:include source="protocols-view.fxml"/>
+        </Tab>
+    </tabs>
+</TabPane>
