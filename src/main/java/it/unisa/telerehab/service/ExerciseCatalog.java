@@ -57,14 +57,9 @@ public class ExerciseCatalog {
      *                                  {@code exercise} has a different id; the catalog is unchanged
      */
     public void update(UUID id, Exercise exercise) {
-        if (id == null) {
-            throw new IllegalArgumentException(ID_REQUIRED_MESSAGE);
-        }
+        requireExisting(id);
         if (exercise == null) {
             throw new IllegalArgumentException(EXERCISE_REQUIRED_MESSAGE);
-        }
-        if (!exercises.containsKey(id)) {
-            throw new IllegalArgumentException(EXERCISE_NOT_FOUND_MESSAGE + id);
         }
         // A different id would mean "replace exercise A with exercise B", not "edit A".
         if (!id.equals(exercise.getId())) {
@@ -72,5 +67,28 @@ public class ExerciseCatalog {
         }
         // put on an existing key keeps the insertion order of LinkedHashMap.
         exercises.put(id, exercise);
+    }
+
+    /**
+     * Removes an exercise from the catalog (US-05).
+     *
+     * @param id id of the exercise to remove, not null
+     * @return the removed exercise
+     * @throws IllegalArgumentException if {@code id} is null or no exercise has this id;
+     *                                  the catalog is unchanged
+     */
+    public Exercise remove(UUID id) {
+        requireExisting(id);
+        return exercises.remove(id);
+    }
+
+    /** Shared check of update and remove: the id must name an exercise of the catalog. */
+    private void requireExisting(UUID id) {
+        if (id == null) {
+            throw new IllegalArgumentException(ID_REQUIRED_MESSAGE);
+        }
+        if (!exercises.containsKey(id)) {
+            throw new IllegalArgumentException(EXERCISE_NOT_FOUND_MESSAGE + id);
+        }
     }
 }
