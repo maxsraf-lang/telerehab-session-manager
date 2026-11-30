@@ -31,6 +31,7 @@
             <Region HBox.hgrow="ALWAYS"/>
             <Button text="New exercise" onAction="#onNewExercise"/>
             <Button fx:id="editButton" text="Edit" onAction="#onEditExercise"/>
+            <Button fx:id="deleteButton" text="Delete" onAction="#onDeleteExercise"/>
         </HBox>
     </top>
 

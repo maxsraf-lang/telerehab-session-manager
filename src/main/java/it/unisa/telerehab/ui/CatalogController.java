@@ -4,12 +4,15 @@ import java.util.function.Consumer;
 
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.service.ExerciseCatalog;
+import it.unisa.telerehab.service.ExerciseInUseException;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -28,6 +31,10 @@ public class CatalogController {
     static final String EXERCISE_FORM_VIEW = "exercise-form-view.fxml";
     static final String NEW_EXERCISE_WINDOW_TITLE = "New exercise";
     static final String EDIT_EXERCISE_WINDOW_TITLE = "Edit exercise";
+    static final String DELETE_TITLE = "Delete exercise";
+    static final String DELETE_QUESTION = "Delete the exercise \"%s\"?";
+    static final String DELETE_WARNING = "The exercise is removed from the catalog.";
+    static final String DELETE_BLOCKED_HEADER = "The exercise cannot be deleted";
     static final String CATALOG_REQUIRED_MESSAGE = "Exercise catalog is required.";
     static final String VIEW_LOADER_REQUIRED_MESSAGE = "View loader is required.";
     static final String EMPTY_CATALOG_MESSAGE = "No exercises yet. Click 'New exercise' to create one.";
@@ -38,6 +45,7 @@ public class CatalogController {
     private final ViewLoader viewLoader;
 
     @FXML private Button editButton;
+    @FXML private Button deleteButton;
     @FXML private TableView<Exercise> exerciseTable;
     @FXML private TableColumn<Exercise, String> nameColumn;
     @FXML private TableColumn<Exercise, String> districtColumn;
@@ -76,9 +84,10 @@ public class CatalogController {
         exerciseTable.setPlaceholder(new Label(EMPTY_CATALOG_MESSAGE));
         exerciseTable.getSelectionModel().selectedItemProperty()
                 .addListener((obs, oldSelection, newSelection) -> showDetails(newSelection));
-        // Edit is possible only on a selected exercise (D-06).
+        // Edit (D-06) and Delete (D-10) are possible only on a selected exercise.
         editButton.disableProperty().bind(
                 exerciseTable.getSelectionModel().selectedItemProperty().isNull());
+        deleteButton.disableProperty().bind(editButton.disableProperty());
         showDetails(null);
         refresh();
     }
@@ -96,6 +105,44 @@ public class CatalogController {
     private void onEditExercise() {
         Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();
         openExerciseForm(EDIT_EXERCISE_WINDOW_TITLE, form -> form.editExercise(selected));
+    }
+
+    /**
+     * D-10 (US-05): asks for confirmation, then removes the selected exercise. On Cancel nothing
+     * changes. If protocols use the exercise the catalog refuses (D-02, D-09) and its message,
+     * which lists those protocols, is shown as it is.
+     */
+    @FXML
+    private void onDeleteExercise() {
+        Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();
+        if (!confirmDeletion(selected)) {
+            return;
+        }
+        try {
+            catalog.remove(selected.getId());
+        } catch (ExerciseInUseException e) {
+            showDeletionBlocked(e.getMessage());
+        }
+        refresh();
+    }
+
+    /** @return true only if the user chose OK; closing the dialog counts as Cancel */
+    private boolean confirmDeletion(Exercise exercise) {
+        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
+        confirmation.initOwner(exerciseTable.getScene().getWindow());
+        confirmation.setTitle(DELETE_TITLE);
+        confirmation.setHeaderText(String.format(DELETE_QUESTION, exercise.getName()));
+        confirmation.setContentText(DELETE_WARNING);
+        return confirmation.showAndWait().filter(ButtonType.OK::equals).isPresent();
+    }
+
+    private void showDeletionBlocked(String message) {
+        Alert blocked = new Alert(Alert.AlertType.WARNING);
+        blocked.initOwner(exerciseTable.getScene().getWindow());
+        blocked.setTitle(DELETE_TITLE);
+        blocked.setHeaderText(DELETE_BLOCKED_HEADER);
+        blocked.setContentText(message);
+        blocked.showAndWait();
     }
 
     /**
