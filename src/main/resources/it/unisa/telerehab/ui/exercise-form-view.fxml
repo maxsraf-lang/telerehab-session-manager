@@ -64,7 +64,7 @@
     <Label fx:id="errorLabel" style="-fx-text-fill: #c62828;" wrapText="true"/>
 
     <HBox spacing="12" alignment="CENTER_RIGHT">
-                <Button fx:id="cancelButton" text="Cancel" cancelButton="true" onAction="#onCancel"/>
+        <Button fx:id="cancelButton" text="Cancel" cancelButton="true" onAction="#onCancel"/>
         <Button fx:id="saveButton" text="Save" defaultButton="true" onAction="#onSave"/>
     </HBox>
 </VBox>

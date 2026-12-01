@@ -62,14 +62,18 @@ class ExerciseCatalogTest {
 
     @Test
     void addingNullIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> catalog.add(null));
+        IllegalArgumentException e =
+                assertThrows(IllegalArgumentException.class, () -> catalog.add(null));
+        assertEquals(ExerciseCatalog.EXERCISE_REQUIRED_MESSAGE, e.getMessage());
     }
 
     @Test
     void addingSameExerciseTwiceIsRejected() {
         Exercise a = exercise("A");
         catalog.add(a);
-        assertThrows(IllegalArgumentException.class, () -> catalog.add(a));
+        IllegalArgumentException e =
+                assertThrows(IllegalArgumentException.class, () -> catalog.add(a));
+        assertEquals(ExerciseCatalog.DUPLICATE_ID_MESSAGE + a.getId(), e.getMessage());
     }
 
     @Test

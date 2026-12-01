@@ -21,6 +21,7 @@ import it.unisa.telerehab.model.TherapyProtocol;
 public class ExerciseCatalog {
 
     public static final String EXERCISE_REQUIRED_MESSAGE = "Exercise must not be null.";
+    public static final String DUPLICATE_ID_MESSAGE = "An exercise with this id already exists: ";
     public static final String ID_REQUIRED_MESSAGE = "Exercise id must not be null.";
     public static final String EXERCISE_NOT_FOUND_MESSAGE = "No exercise in the catalog with id ";
     public static final String USAGE_CHECKER_REQUIRED_MESSAGE = "Exercise usage checker is required.";
@@ -53,23 +54,39 @@ public class ExerciseCatalog {
         }
         this.usageChecker = usageChecker;
     }
+    /**
+     * Adds a new exercise at the end of the catalog (US-01).
+     *
+     * @param exercise the exercise to add, not null, with an id not yet in the catalog
+     * @throws IllegalArgumentException if {@code exercise} is null or its id is already in the
+     *                                  catalog; the catalog is unchanged
+     */
 
     public void add(Exercise exercise) {
         if (exercise == null) {
             throw new IllegalArgumentException(EXERCISE_REQUIRED_MESSAGE);
         }
         if (exercises.containsKey(exercise.getId())) {
-            throw new IllegalArgumentException(
-                    "An exercise with id " + exercise.getId() + " already exists.");
+            throw new IllegalArgumentException(DUPLICATE_ID_MESSAGE + exercise.getId());
         }
         exercises.put(exercise.getId(), exercise);
         notifyListeners();
     }
 
+    /**
+     * @return all the exercises in insertion order, as an unmodifiable copy: changing the catalog
+     *         later does not change the returned list
+     */
+
     public List<Exercise> getAll() {
         return List.copyOf(exercises.values());
     }
 
+    /**
+     * @param id the id to look for
+     * @return the exercise with this id, or an empty Optional if the catalog has none
+     */
+    
     public Optional<Exercise> findById(UUID id) {
         return Optional.ofNullable(exercises.get(id));
     }

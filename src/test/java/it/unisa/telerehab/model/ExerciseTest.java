@@ -20,6 +20,12 @@ class ExerciseTest {
                 .maxSafeHeartRate(140);
     }
 
+    /** build() must be rejected with exactly this message (the form shows it as it is). */
+    private void assertRejected(Exercise.Builder builder, String expectedMessage) {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, builder::build);
+        assertEquals(expectedMessage, e.getMessage());
+    }
+
     // ===================== Builder & immutability =====================
 
     @Test
@@ -78,6 +84,11 @@ class ExerciseTest {
         assertNotEquals(validBuilder().build(), validBuilder().build());
     }
 
+    @Test
+    void toStringShowsNameAndDistrict() {
+        assertEquals("Squat (Lower Limb)", validBuilder().build().toString());
+    }
+
     // ===================== Accepted values =====================
 
     @Test
@@ -90,6 +101,18 @@ class ExerciseTest {
         Exercise e = validBuilder().targetRepetitions(null).durationSeconds(60).build();
         assertEquals(60, e.getDurationSeconds());
         assertNull(e.getTargetRepetitions());
+    }
+
+    @Test
+    void minimumDurationOneIsAccepted() {
+        Exercise.Builder builder = validBuilder().targetRepetitions(null).durationSeconds(1);
+        assertDoesNotThrow(builder::build);
+    }
+
+    @Test
+    void minimumRepetitionsOneIsAccepted() {
+        Exercise.Builder builder = validBuilder().targetRepetitions(1);
+        assertDoesNotThrow(builder::build);
     }
 
     @Test
@@ -112,65 +135,84 @@ class ExerciseTest {
         assertDoesNotThrow(() -> validBuilder().maxSafeHeartRate(220).build());
     }
 
-    // ===================== Rejected values =====================
+    // ===================== Rejected values (exact message) =====================
 
     @Test
-    void intensityMinusOneIsRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> validBuilder().intensity(-1).build());
-    }
-
-    @Test
-    void intensityElevenIsRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> validBuilder().intensity(11).build());
-    }
-
-    @Test
-    void heartRate39IsRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> validBuilder().maxSafeHeartRate(39).build());
-    }
-
-    @Test
-    void heartRate221IsRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> validBuilder().maxSafeHeartRate(221).build());
+    void nullNameIsRejected() {
+        assertRejected(validBuilder().name(null), Exercise.NAME_REQUIRED_MESSAGE);
     }
 
     @Test
     void emptyNameIsRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> validBuilder().name("").build());
+        assertRejected(validBuilder().name(""), Exercise.NAME_REQUIRED_MESSAGE);
     }
 
     @Test
     void blankNameIsRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> validBuilder().name(" ").build());
+        assertRejected(validBuilder().name(" "), Exercise.NAME_REQUIRED_MESSAGE);
+    }
+
+    @Test
+    void nullDistrictIsRejected() {
+        assertRejected(validBuilder().district(null), Exercise.DISTRICT_REQUIRED_MESSAGE);
     }
 
     @Test
     void bothDurationAndRepetitionsAreRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> validBuilder().durationSeconds(30).build());
+        assertRejected(validBuilder().durationSeconds(30), Exercise.BOTH_AMOUNTS_MESSAGE);
     }
 
     @Test
     void neitherDurationNorRepetitionsIsRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> validBuilder().targetRepetitions(null).build());
+        assertRejected(validBuilder().targetRepetitions(null), Exercise.NO_AMOUNT_MESSAGE);
     }
 
     @Test
     void zeroDurationIsRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> validBuilder().targetRepetitions(null).durationSeconds(0).build());
+        assertRejected(validBuilder().targetRepetitions(null).durationSeconds(0),
+                Exercise.DURATION_NOT_POSITIVE_MESSAGE);
+    }
+
+    @Test
+    void negativeDurationIsRejected() {
+        assertRejected(validBuilder().targetRepetitions(null).durationSeconds(-1),
+                Exercise.DURATION_NOT_POSITIVE_MESSAGE);
     }
 
     @Test
     void zeroRepetitionsAreRejected() {
-        assertThrows(IllegalArgumentException.class,
-                () -> validBuilder().targetRepetitions(0).build());
+        assertRejected(validBuilder().targetRepetitions(0), Exercise.REPETITIONS_NOT_POSITIVE_MESSAGE);
+    }
+
+    @Test
+    void negativeRepetitionsAreRejected() {
+        assertRejected(validBuilder().targetRepetitions(-1), Exercise.REPETITIONS_NOT_POSITIVE_MESSAGE);
+    }
+
+    @Test
+    void intensityMinusOneIsRejected() {
+        assertRejected(validBuilder().intensity(-1), Exercise.INTENSITY_RANGE_MESSAGE);
+    }
+
+    @Test
+    void intensityElevenIsRejected() {
+        assertRejected(validBuilder().intensity(11), Exercise.INTENSITY_RANGE_MESSAGE);
+    }
+
+    @Test
+    void heartRate39IsRejected() {
+        assertRejected(validBuilder().maxSafeHeartRate(39), Exercise.HEART_RATE_RANGE_MESSAGE);
+    }
+
+    @Test
+    void heartRate221IsRejected() {
+        assertRejected(validBuilder().maxSafeHeartRate(221), Exercise.HEART_RATE_RANGE_MESSAGE);
+    }
+
+    @Test
+    void rangeMessagesShowTheLimits() {
+        assertEquals("Intensity must be between 0 and 10.", Exercise.INTENSITY_RANGE_MESSAGE);
+        assertEquals("Max safe heart rate must be between 40 and 220 bpm.",
+                Exercise.HEART_RATE_RANGE_MESSAGE);
     }
 }
