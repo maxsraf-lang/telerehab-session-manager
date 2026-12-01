@@ -108,9 +108,10 @@ throws `ExerciseInUseException`, whose message lists the protocols, so the UI ca
 | --- | --- |
 | `Exercise` | Immutable, created with a Builder. Fields: `id` (UUID), `name`, `district` (`AnatomicalDistrict`), `durationSeconds` **or** `targetRepetitions` (> 0), `intensity` (0..10), `maxSafeHeartRate` (40..220 BPM, D-01). Edited with `toBuilder()`, which keeps the same `id` |
 | `AnatomicalDistrict` | `UPPER_LIMB`, `LOWER_LIMB`, `CORE`, `CARDIO` |
-| `ExerciseCatalog` | `add`, `getAll`, `findById`, `update(id, exercise)`, `remove(id)` (blocked if the exercise is used, D-02) |
+| `ExerciseCatalog` | `add`, `getAll`, `findById`, `update(id, exercise)`, `remove(id)` (blocked if the exercise is used, D-02), `addListener(CatalogListener)` |
+| `CatalogListener` | Observer of the catalog (pull model): `catalogChanged()` is called after every successful add, update or remove; the Protocols tab uses it to show edited names and to never offer a deleted exercise |
 | `TherapyProtocol` | `id` (UUID), `name` (unique, case-insensitive, D-03), `targetProfile` (`ClinicalProfile`), ordered list of `ProtocolItem` with `getItems`, `getExerciseIds` (ordered ids, resolved through the catalog), `addExercise(exerciseId)`, `removeItem(position)` |
-| `ProtocolItem` / `ExerciseItem` | An occurrence of a catalog exercise in a protocol: `exerciseId` and optional override values (duration, repetitions, intensity, US-27). The same exercise can appear more than once (D-04); a protocol **references** catalog exercises and never copies them (D-05) |
+| `ProtocolItem` / `ExerciseItem` | An occurrence of a catalog exercise in a protocol: `exerciseId`; optional override values (duration, repetitions, intensity) come with US-27, if D-05 is confirmed. The same exercise can appear more than once (D-04); a protocol **references** catalog exercises and never copies them (D-05) |
 | `ProtocolService` | `create`, `getAll`, `delete`, `findProtocolsUsing(exerciseId)` |
 | `ClinicalProfile` | Profile-specific parameters of the simulated patient |
 
@@ -159,7 +160,7 @@ the threshold value.
 
 ## 6. Decisions applied in Sprint 1
 
-Decisions taken in the Pre-Game for the Sprint 1 stories (full list in the "Decisions" sheet of
+Decisions taken in the Pre-Game and during Sprint 1 for the Sprint 1 stories (full list in the "Decisions" sheet of
 `docs/Telerehab_Product_Backlog.xlsx`). Each row says where the decision is enforced, so that it can be
 checked in the code and in the tests.
 
@@ -170,3 +171,4 @@ checked in the code and in the tests.
 | D-03 | US-06 | Duplicate protocol names are rejected (case-insensitive) | Proposed | `ProtocolService.create`, not in `TherapyProtocol`: the check needs every protocol |
 | D-04 | US-10 | The same exercise can be added more than once to a protocol | Proposed | `TherapyProtocol.addExercise`; each occurrence is a distinct `ExerciseItem` (no `equals` override), so removal by position (US-11) removes only the selected one |
 | D-05 | US-04, US-27 | Protocols reference catalog exercises by id; a protocol item may store override values | Reference by id: applied. Override values: to decide with the professor | `ExerciseItem` stores only `exerciseId`; override values will be added with US-27 only if D-05 is confirmed |
+| D-31 | US-06 | The protocol name is trimmed before the duplicate check | Proposed | `TherapyProtocol` constructor (trim) and `ProtocolService.create` (`equalsIgnoreCase`) |
