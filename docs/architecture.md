@@ -86,6 +86,35 @@ small interface `ExerciseUsageChecker` (`findProtocolsUsing(exerciseId)`), imple
 throws `ExerciseInUseException`, whose message lists the protocols, so the UI can show it as it is
 (US-05). The no-argument constructor builds a catalog not linked to any protocol (unit tests).
 
+**Protocol-specific parameters (D-05, US-27).** The clinician can change some parameters of an
+exercise only inside one protocol ("editing exercise parameters", Epic 2); the catalog exercise and
+the other protocols are not affected.
+
+- `ExerciseItem` keeps the `exerciseId` and an immutable value object `ParameterOverrides`
+  (`durationSeconds`, `targetRepetitions`, `intensity`, each optional; `ParameterOverrides.none()`
+  means "use the catalog"). Its constructor validates the values with the constants and messages
+  of `Exercise` (`MIN_INTENSITY`, `MAX_INTENSITY`, `INTENSITY_RANGE_MESSAGE`, ...), so no number or
+  message is duplicated.
+- Name, district and max safe HR can **never** be overridden: they say which exercise it is, and the
+  max safe HR is the threshold of the safety pause (US-24), so it always comes from the catalog.
+- `ExerciseItem` stays immutable: `withOverrides(overrides)` returns a new item for the same
+  exercise, and `TherapyProtocol.setOverrides(position, overrides)` replaces the item at that
+  position.
+- **Effective values.** `ExerciseItem.resolve(Exercise catalogExercise)` returns the exercise to
+  display and execute: `catalogExercise.toBuilder()` plus the overrides, then `build()` (Builder),
+  so the result is checked by the same validation as a new exercise. An override of a kind that the
+  catalog exercise does not use (a duration on a repetition-based exercise, or the opposite) is
+  ignored. The resolved exercise is a read-only view with the catalog id: it is never added to the
+  catalog.
+- The protocol detail view, the session (US-14, US-20) and the Adaptive mode (US-34) always work on
+  resolved exercises, never on the raw catalog values.
+- **Editing** goes through `EditItemParametersCommand` (Command, US-28): the receiver is
+  `TherapyProtocol`; the command keeps the previous `ParameterOverrides`, an immutable snapshot that
+  plays the role of a Memento, and `undo()` puts it back.
+- **Rejected alternative: Decorator around `Exercise`.** It would need a new `Exercise` interface
+  and a wrapper class only to replace three values; `resolve()` with the existing Builder gives the
+  same result with less code (KISS, YAGNI).
+
 ## 3. Design patterns
 
 | Pattern | Where | Why |
@@ -95,8 +124,8 @@ throws `ExerciseInUseException`, whose message lists the protocols, so the UI ca
 | Adapter | `MedsimTelemetryProvider` implements `TelemetryProvider` | Isolates the provided simulator from the rest of the application, a fake provider can be used in tests |
 | Observer | Session listeners (`SessionListener`), safety monitor, Session Monitor UI | Decouples telemetry and session logic from the UI |
 | State | Session states (Idle, Running, Paused, Safety-Paused, Completed, Stopped) | Allowed actions depend on the current state |
-| Command | Protocol modifications (add, remove, edit in protocol, move, drag-and-drop, group, ungroup, duplicate) | Unlimited undo/redo with two stacks, one history per protocol |
-| Builder | `Exercise` | Many parameters (name, district, duration or repetitions, intensity, max safe HR), validation in one place |
+| Command | Protocol modifications (add, remove, edit in protocol with `EditItemParametersCommand`, move, drag-and-drop, group, ungroup, duplicate) | Unlimited undo/redo with two stacks, one history per protocol; each command keeps what it needs to undo itself (e.g. the previous `ParameterOverrides`, used as a Memento) |
+| Builder | `Exercise`; effective exercise of a protocol item (`ExerciseItem.resolve`, D-05) | Many parameters (name, district, duration or repetitions, intensity, max safe HR), validation in one place, reused for the protocol-specific values |
 | Composite | `ProtocolItem` with leaf `ExerciseItem` and composite `TherapyModule` (Epic 4) | A module behaves as a single protocol item (move, skip, remove, duplicate) |
 | Prototype | Duplicate a Therapy Module (US-53) | Independent copy of a module without knowing its concrete structure |
 
@@ -111,7 +140,8 @@ throws `ExerciseInUseException`, whose message lists the protocols, so the UI ca
 | `ExerciseCatalog` | `add`, `getAll`, `findById`, `update(id, exercise)`, `remove(id)` (blocked if the exercise is used, D-02), `addListener(CatalogListener)` |
 | `CatalogListener` | Observer of the catalog (pull model): `catalogChanged()` is called after every successful add, update or remove; the Protocols tab uses it to show edited names and to never offer a deleted exercise |
 | `TherapyProtocol` | `id` (UUID), `name` (unique, case-insensitive, D-03), `targetProfile` (`ClinicalProfile`), ordered list of `ProtocolItem` with `getItems`, `getExerciseIds` (ordered ids, resolved through the catalog), `addExercise(exerciseId)`, `removeItem(position)` |
-| `ProtocolItem` / `ExerciseItem` | An occurrence of a catalog exercise in a protocol: `exerciseId`; optional override values (duration, repetitions, intensity) come with US-27, if D-05 is confirmed. The same exercise can appear more than once (D-04); a protocol **references** catalog exercises and never copies them (D-05) |
+| `ProtocolItem` / `ExerciseItem` | An occurrence of a catalog exercise in a protocol: `exerciseId` + `ParameterOverrides` (duration or repetitions, intensity; US-27, D-05), `withOverrides(overrides)`, `resolve(catalogExercise)` returning the effective `Exercise`. The same exercise can appear more than once (D-04); a protocol **references** catalog exercises and never copies them (D-05) |
+| `ParameterOverrides` | Immutable value object with optional `durationSeconds`, `targetRepetitions`, `intensity`; `none()` = no override; validated with the constants of `Exercise` (D-05) |
 | `ProtocolService` | `create`, `getAll`, `delete`, `findProtocolsUsing(exerciseId)` |
 | `ClinicalProfile` | Profile-specific parameters of the simulated patient |
 
@@ -170,5 +200,5 @@ checked in the code and in the tests.
 | D-02 | US-05 | Deleting an exercise used in a protocol is blocked; the message lists the protocols | Proposed | `ExerciseCatalog.remove` through `ExerciseUsageChecker`, implemented by `ProtocolService.findProtocolsUsing` (D-25) |
 | D-03 | US-06 | Duplicate protocol names are rejected (case-insensitive) | Proposed | `ProtocolService.create`, not in `TherapyProtocol`: the check needs every protocol |
 | D-04 | US-10 | The same exercise can be added more than once to a protocol | Proposed | `TherapyProtocol.addExercise`; each occurrence is a distinct `ExerciseItem` (no `equals` override), so removal by position (US-11) removes only the selected one |
-| D-05 | US-04, US-27 | Protocols reference catalog exercises by id; a protocol item may store override values | Reference by id: applied. Override values: to decide with the professor | `ExerciseItem` stores only `exerciseId`; override values will be added with US-27 only if D-05 is confirmed |
+| D-05 | US-04, US-27 | Protocols reference catalog exercises by id; a protocol item may override duration or repetitions and intensity, never name, district or max safe HR | Accepted (team decision, 3 Dec) | Reference by id: `ExerciseItem.exerciseId` (Sprint 1). Overrides: `ParameterOverrides`, `ExerciseItem.resolve`, `EditItemParametersCommand` (US-27, see section 2) |
 | D-31 | US-06 | The protocol name is trimmed before the duplicate check | Proposed | `TherapyProtocol` constructor (trim) and `ProtocolService.create` (`equalsIgnoreCase`) |
