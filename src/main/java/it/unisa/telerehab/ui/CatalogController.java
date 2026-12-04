@@ -1,7 +1,9 @@
 package it.unisa.telerehab.ui;
 
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
+import it.unisa.telerehab.model.ClinicalTag;
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ExerciseInUseException;
@@ -13,6 +15,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -20,11 +23,13 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 /**
- * Controller of {@code catalog-view.fxml}, the Catalog tab (B-08, B-09, US-02).
+ * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37).
  * <p>
- * It shows the exercises of the shared {@link ExerciseCatalog} and opens the exercise form in a
- * modal window through the shared {@link ViewLoader}, so the form controller receives the same
- * services (D-02). The table is refreshed when the tab opens and after the form is closed.
+ * It shows the exercises of the shared {@link ExerciseCatalog}, opens the exercise form in a
+ * modal window through the shared {@link ViewLoader} for New and Edit (D-06), deletes with
+ * confirmation (D-10), and in the details panel shows the selected exercise with its clinical
+ * tags and lets the clinician add a tag (B-15). The table is refreshed when the tab opens and
+ * after every change.
  */
 public class CatalogController {
 
@@ -40,6 +45,7 @@ public class CatalogController {
     static final String EMPTY_CATALOG_MESSAGE = "No exercises yet. Click 'New exercise' to create one.";
     static final String NOT_SET = "-";
     static final String EMPTY = "";
+    static final String TAG_SEPARATOR = ", ";
 
     private final ExerciseCatalog catalog;
     private final ViewLoader viewLoader;
@@ -56,6 +62,10 @@ public class CatalogController {
     @FXML private Label repetitionsValue;
     @FXML private Label intensityValue;
     @FXML private Label maxHeartRateValue;
+    @FXML private Label tagsValue;
+    @FXML private ChoiceBox<ClinicalTag> tagChoice;
+    @FXML private Button addTagButton;
+    @FXML private Label tagMessage;
 
     /**
      * @param catalog    the shared exercise catalog, not null
@@ -88,6 +98,16 @@ public class CatalogController {
         editButton.disableProperty().bind(
                 exerciseTable.getSelectionModel().selectedItemProperty().isNull());
         deleteButton.disableProperty().bind(editButton.disableProperty());
+        // B-15: the tag to add is chosen among all the clinical tags; Add needs an exercise
+        // and a tag. Selecting another exercise clears the previous message.
+        tagChoice.getItems().setAll(ClinicalTag.values());
+        tagChoice.disableProperty().bind(
+                exerciseTable.getSelectionModel().selectedItemProperty().isNull());
+        addTagButton.disableProperty().bind(
+                exerciseTable.getSelectionModel().selectedItemProperty().isNull()
+                    .or(tagChoice.valueProperty().isNull()));
+        exerciseTable.getSelectionModel().selectedItemProperty()
+                .addListener((obs, oldSelection, newSelection) -> tagMessage.setText(EMPTY));
         showDetails(null);
         refresh();
     }
@@ -122,6 +142,24 @@ public class CatalogController {
             catalog.remove(selected.getId());
         } catch (ExerciseInUseException e) {
             showDeletionBlocked(e.getMessage());
+        }
+        refresh();
+    }
+
+        /**
+     * B-15 (US-37): adds the chosen tag to the selected exercise. The catalog refuses a tag the
+     * exercise already has (B-14) and its message is shown as it is under the controls.
+     */
+    @FXML
+    private void onAddTag() {
+        Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();
+        ClinicalTag tag = tagChoice.getValue();
+        tagMessage.setText(EMPTY);
+        try {
+            catalog.addTag(selected.getId(), tag);
+        } catch (IllegalArgumentException e) {
+            tagMessage.setText(e.getMessage());
+            return;
         }
         refresh();
     }
@@ -161,6 +199,7 @@ public class CatalogController {
             exerciseTable.getSelectionModel().select(selected);
         }
     }
+    
     /**
      * Shows all the parameters of the selected exercise in the details panel (B-12, US-03).
      *
@@ -174,6 +213,7 @@ public class CatalogController {
             repetitionsValue.setText(EMPTY);
             intensityValue.setText(EMPTY);
             maxHeartRateValue.setText(EMPTY);
+            tagsValue.setText(EMPTY);
             return;
         }
         nameValue.setText(exercise.getName());
@@ -182,11 +222,21 @@ public class CatalogController {
         repetitionsValue.setText(valueOrNotSet(exercise.getTargetRepetitions()));
         intensityValue.setText(String.valueOf(exercise.getIntensity()));
         maxHeartRateValue.setText(String.valueOf(exercise.getMaxSafeHeartRate()));
+        tagsValue.setText(tagsText(exercise));
     }
 
     /** Duration and repetitions are optional: exactly one of them is null. */
     private static String valueOrNotSet(Integer value) {
         return (value == null) ? NOT_SET : String.valueOf(value);
+    }
+        /** @return the display names of the tags, in enum order, or "-" when there are none */
+    private static String tagsText(Exercise exercise) {
+        if (exercise.getTags().isEmpty()) {
+            return NOT_SET;
+        }
+        return exercise.getTags().stream()
+                .map(ClinicalTag::getDisplayName)
+                .collect(Collectors.joining(TAG_SEPARATOR));
     }
     
     /**
