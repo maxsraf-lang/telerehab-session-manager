@@ -94,7 +94,7 @@ class ExerciseCatalogTagTest {
         UUID id = squat.getId();
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> catalog.addTag(id, null));
-        assertEquals(ExerciseCatalog.TAG_REQUIRED_MESSAGE, e.getMessage());
+                assertEquals(Exercise.TAG_REQUIRED_MESSAGE, e.getMessage());
     }
 
     @Test

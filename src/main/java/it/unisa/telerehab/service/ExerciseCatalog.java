@@ -29,8 +29,8 @@ public class ExerciseCatalog {
     public static final String EXERCISE_NOT_FOUND_MESSAGE = "No exercise in the catalog with id ";
     public static final String USAGE_CHECKER_REQUIRED_MESSAGE = "Exercise usage checker is required.";
     public static final String LISTENER_REQUIRED_MESSAGE = "Catalog listener is required.";
-    public static final String TAG_REQUIRED_MESSAGE = "A clinical tag must not be null.";
     public static final String TAG_ALREADY_PRESENT_MESSAGE = "The exercise already has the tag ";
+    public static final String TAG_NOT_PRESENT_MESSAGE = "The exercise does not have the tag ";
     public static final String ID_MISMATCH_MESSAGE =
             "The edited exercise must keep the id of the exercise it replaces: ";
 
@@ -136,18 +136,34 @@ public class ExerciseCatalog {
      *                                  of the {@code *_MESSAGE} constants, can be shown as it is);
      *                                  in every error case the catalog is unchanged
      */
-    public void addTag(UUID id, ClinicalTag tag) {
-        requireExisting(id);
-        if (tag == null) {
-            throw new IllegalArgumentException(TAG_REQUIRED_MESSAGE);
-        }
-        Exercise exercise = exercises.get(id);
+        public void addTag(UUID id, ClinicalTag tag) {
+        Exercise exercise = requireExistingWithTag(id, tag);
         if (exercise.getTags().contains(tag)) {
             throw new IllegalArgumentException(TAG_ALREADY_PRESENT_MESSAGE + tag + ".");
         }
-        Set<ClinicalTag> newTags = EnumSet.noneOf(ClinicalTag.class);
-        newTags.addAll(exercise.getTags());
+        Set<ClinicalTag> newTags = copyOfTags(exercise);
         newTags.add(tag);
+        update(id, exercise.toBuilder().tags(newTags).build());
+    }
+
+    /**
+     * Removes a clinical tag from an exercise of the catalog (US-38). The exercise keeps its id,
+     * its position and its other tags; listeners are notified as for {@link #update}.
+     *
+     * @param id  id of the exercise, not null
+     * @param tag the tag to remove, not null
+     * @throws IllegalArgumentException if {@code id} or {@code tag} is null, no exercise has this
+     *                                  id, or the exercise does not have the tag (the message, one
+     *                                  of the {@code *_MESSAGE} constants, can be shown as it is);
+     *                                  in every error case the catalog is unchanged
+     */
+    public void removeTag(UUID id, ClinicalTag tag) {
+        Exercise exercise = requireExistingWithTag(id, tag);
+        if (!exercise.getTags().contains(tag)) {
+            throw new IllegalArgumentException(TAG_NOT_PRESENT_MESSAGE + tag + ".");
+        }
+        Set<ClinicalTag> newTags = copyOfTags(exercise);
+        newTags.remove(tag);
         update(id, exercise.toBuilder().tags(newTags).build());
     }
 
@@ -200,5 +216,21 @@ public class ExerciseCatalog {
         if (!exercises.containsKey(id)) {
             throw new IllegalArgumentException(EXERCISE_NOT_FOUND_MESSAGE + id);
         }
+    }
+
+    /** Checks the id and the tag of addTag and removeTag; returns the exercise with that id. */
+    private Exercise requireExistingWithTag(UUID id, ClinicalTag tag) {
+        requireExisting(id);
+        if (tag == null) {
+            throw new IllegalArgumentException(Exercise.TAG_REQUIRED_MESSAGE);
+        }
+        return exercises.get(id);
+    }
+
+    /** @return a modifiable copy of the exercise's tags (EnumSet.copyOf fails on an empty set) */
+    private static Set<ClinicalTag> copyOfTags(Exercise exercise) {
+        Set<ClinicalTag> copy = EnumSet.noneOf(ClinicalTag.class);
+        copy.addAll(exercise.getTags());
+        return copy;
     }
 }
