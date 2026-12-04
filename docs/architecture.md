@@ -4,7 +4,8 @@
 A JavaFX desktop application for clinicians to design rehabilitation protocols and run them
 with simulated physiological telemetry (package `edu.unisa.medsim`).
 
-This document describes the **planned** architecture and is updated at the end of each sprint.
+This document describes the **planned** architecture and is updated at the end of each sprint
+(last update: Sprint 2, task P-07).
 Most classes named here are introduced during the sprints; at the Pre-Game only the packages
 and the `edu.unisa.medsim` module exist. Story IDs refer to the atomic product backlog
 (`docs/Telerehab_Product_Backlog.xlsx`), decision IDs to its "Decisions" sheet.
@@ -17,6 +18,7 @@ and the `edu.unisa.medsim` module exist. Story IDs refer to the atomic product b
 | JavaFX 21 + FXML | Desktop UI with a clean view/controller separation |
 | JUnit 5 | Automated unit tests (`mvn test`) |
 | GitHub, Trello | Source control and Sprint Task Board |
+| GitHub Actions, pre-push hook | CI runs `mvn clean test` on every push to `develop` and `main` (P-05); a Git hook runs `mvn test` before each local push (P-06) |
 
 ## 2. Architecture
 
@@ -50,10 +52,11 @@ flowchart TB
 | --- | --- | --- |
 | 1. Presentation | `ui` | JavaFX views (FXML) and controllers, no business logic |
 | 2. Application | `service` | `ExerciseCatalog`, `ProtocolService`, session history, filters |
+| | `service` (filters) | Catalog filters: `ExerciseFilter` (Strategy), `CompositeFilter` (Composite) |
 | | `command` | Undo/redo commands (Command), one `CommandHistory` per protocol |
-| | `session` | Session execution, states (State), execution modes (Strategy) |
-| 3. Domain | `model` | `Exercise`, `AnatomicalDistrict`, `TherapyProtocol`, `ProtocolItem`, `ExerciseItem`, `SessionRecord` |
-| 4. Infrastructure | `telemetry` | `TelemetryProvider`, medsim adapter (Adapter), safety monitor |
+| | `session` | Session execution (`ExerciseSession`), states (State), `SafetyMonitor` (a `SessionListener`), execution modes (Strategy, Sprint 3) |
+| 3. Domain | `model` | `Exercise`, `AnatomicalDistrict`, `ClinicalTag`, `TherapyProtocol`, `ProtocolItem`, `ExerciseItem`, `SessionRecord` |
+| 4. Infrastructure | `telemetry` | `TelemetryProvider`, medsim adapter `MedsimTelemetryProvider` (Adapter) |
 | | `edu.unisa.medsim` | Provided simulator (refactored with Strategy in US-12) |
 | | `persistence` | Save and load (Epic 4) |
 | Entry point | `app` | `MainApp`, `Launcher`; creates the shared services (composition root) |
@@ -66,7 +69,7 @@ view works on the same data (task D-02). Controllers never create services thems
 `ControllerFactory` (package `app`) keeps, for each controller class, the creator registered in
 `MainApp` (for example `() -> new CatalogController(catalog, viewLoader)`), so it is visible in one
 place which services each view receives; a new controller needs one more `register` line in
-`MainApp` (D-21, which replaced the first version based on Java reflection). Every
+`MainApp` (task D-21, which replaced the first version based on Java reflection). Every
 view, dialogs included, is loaded through `ui.ViewLoader`, which applies the same factory; a
 controller that opens a dialog asks for a `ViewLoader` in its constructor. The main window
 (`main-view.fxml`, D-01) is a `TabPane` that includes one FXML file per tab
@@ -82,8 +85,9 @@ the available profiles through `ClinicalProfileRegistry`.
 **No dependency cycle between services.** Deleting an exercise used in a protocol is blocked
 (D-02, US-05), so the catalog must know whether an exercise is used. `ExerciseCatalog` depends on a
 small interface `ExerciseUsageChecker` (`findProtocolsUsing(exerciseId)`), implemented by
-`ProtocolService`. `ProtocolService` uses the catalog, but the catalog never depends on
-`ProtocolService` directly (Dependency Inversion).
+`ProtocolService`. `ProtocolService` does not use the catalog either: a protocol stores only
+exercise ids (D-05). So neither service depends on the other class directly (Dependency
+Inversion).
 `MainApp` passes the `ProtocolService` to the `ExerciseCatalog` constructor. A blocked deletion
 throws `ExerciseInUseException`, whose message lists the protocols, so the UI can show it as it is
 (US-05). The no-argument constructor builds a catalog not linked to any protocol (unit tests).
@@ -117,18 +121,106 @@ the other protocols are not affected.
   and a wrapper class only to replace three values; `resolve()` with the existing Builder gives the
   same result with less code (KISS, YAGNI).
 
+**Session of a single exercise (Sprint 2, US-14..US-19, US-24..US-26).** Sprint 2 runs one
+exercise at a time; whole protocols (US-20) come in Sprint 3 (D-34).
+
+- `ExerciseSession` (package `session`) is started with the resolved exercise and the clinical
+  profile (D-06). It receives a `TelemetryProvider`, never a `PatientTelemetrySimulator`, so its
+  tests use `FakeTelemetryProvider` and the UI never knows the simulator (Dependency Inversion).
+  `MainApp` gives the session a factory `Function<ClinicalProfile, TelemetryProvider>` that builds a
+  `MedsimTelemetryProvider` with a fixed seed, so every new session gets a fresh provider for the
+  chosen profile.
+- Every `TICK_SECONDS` a JavaFX `Timeline` in the Session Monitor calls `tick()`. In Running the
+  session asks the provider for a sample (`resting = false`), moves the clock and notifies the
+  listeners; at the end of the exercise it goes to Completed. The duration is `durationSeconds` or
+  `targetRepetitions × SECONDS_PER_REPETITION` (D-06), computed in one method shared with the
+  total duration shown in the Protocols tab (C-24), so the rule is written once (DRY; proposed,
+  to confirm with Christian in D-12). The session itself has no timer, so the tests
+  call `tick()` directly and run without waiting.
+- **State pattern.** `ExerciseSession` keeps a `SessionState` object and delegates every action to
+  it (no `switch` on the state). Each state accepts only the actions allowed in that state; the
+  others throw `IllegalStateException`. The UI enables its buttons from `onStateChanged`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Running : start
+    Running --> Paused : pause
+    Paused --> Running : resume
+    Running --> SafetyPaused : safety cause (SafetyMonitor)
+    SafetyPaused --> Running : confirmResume (clinician confirms)
+    Running --> Completed : end of exercise
+    Running --> Stopped : stop (confirmed)
+    Paused --> Stopped : stop (confirmed)
+    SafetyPaused --> Stopped : stop (confirmed)
+    Completed --> [*]
+    Stopped --> [*]
+```
+
+| State | `tick()` | Clock | Telemetry |
+| --- | --- | --- | --- |
+| Idle, Completed, Stopped | ignored | still | none |
+| Running | sample + clock | moves | `resting = false` |
+| Paused (US-16) | ignored | frozen | frozen |
+| Safety-Paused (US-24, D-12) | sample only | frozen | continues with `resting = true` |
+
+- **Safety pause.** `SafetyMonitor` is a `SessionListener` registered on the session. On every
+  sample it checks HR > max safe HR of the current exercise and pain > `PAIN_CRITICAL_LIMIT` (7),
+  both strictly greater (D-12), and collects every cause in one list of `SafetyCause`. If the list
+  is not empty it calls `safetyPause(causes)` on the session through the small interface
+  `SafetyPauseHandler`, implemented by `ExerciseSession`, so the monitor does not depend on the
+  whole session class. Only `RunningState` accepts `safetyPause`: in Safety-Paused the samples go
+  on with `resting = true` and a new cause does not open a second alert.
+- **Alert.** On `onStateChanged(SAFETY_PAUSED)` the Session Monitor reads `getSafetyCauses()` from
+  the session (pull) and shows one dialog listing every cause with its value and limit (US-24,
+  US-25). Resume in Safety-Paused asks for confirmation and calls `confirmResume()` (US-26).
+- **Layering.** `SafetyMonitor` is in `session`, not in `telemetry`: it listens to the session,
+  and `telemetry` (layer 4) must not depend on `session` (layer 2).
+- **Session history.** `SessionHistory` (package `service`) is a `SessionListener` registered on
+  the session: on `onStateChanged(COMPLETED)` or `onStateChanged(STOPPED)` it adds a `SessionRecord`
+  to an in-memory list (D-17, task C-18). The session does not know the history (Observer). Stopped
+  sessions are excluded from the dashboard (D-09).
+
+**Undo and redo (Sprint 2, US-28..US-31).** Every protocol change made by the UI is a
+`ProtocolCommand` run through the `CommandHistory` of that protocol (Command). The history pushes a
+command only after a successful `execute()`, so a rejected change is never recorded; a new command
+clears the redo stack (US-29). `canUndo()` and `canRedo()` are queries without side effects (CQS)
+used to enable the buttons. Concrete commands: `AddExerciseCommand`, `RemoveItemCommand` (keeps the
+item and its position), `MoveUpCommand`, `MoveDownCommand`, and `EditItemParametersCommand` (stretch
+goal, D-36). `undo()` removes a command from its stack only after the command has been undone, so a
+failure loses nothing. Each command can describe itself (`description()`, C-22) for the "Last
+change" line of the Protocols tab.
+
+- **Where the histories are kept (C-13, proposed by Filippo).** `ProtocolService` keeps one
+  `CommandHistory` per protocol in a map keyed by the protocol id (`historyOf(protocolId)`); the
+  history is created at the first change and removed when the protocol is deleted. The history is
+  application logic, not view state: the controller stays without business logic (MVC), the
+  history survives a reload of the view, and the constructor of `ProtocolsController` does not
+  change (D-21).
+- **Disabled during a session (C-17, D-13).** The Protocols tab is a `SessionListener`: on
+  `onStateChanged` it disables Undo and Redo while the state is Running, Paused or Safety-Paused,
+  so a protocol never changes while it is executed (proposed, to confirm with Christian in D-11).
+
+**Catalog filters (Sprint 2, US-40..US-44).** The filters act on the catalog view, not on the
+catalog data (D-16). `ExerciseFilter` is a Strategy with one method that says whether an exercise is
+shown; `DistrictFilter`, `ExcludeTagsFilter` (hidden if it has at least one selected tag) and
+`MaxIntensityFilter` (hidden if intensity > cap) are the concrete strategies. `CompositeFilter`
+(Composite) is itself an `ExerciseFilter` and keeps the active filters in AND; "Clear all" empties it
+(US-43). "Generate protocol" passes the visible exercises, in catalog order, to
+`ProtocolService.createFromExercises`, which reuses the validation of `create` (D-03, US-44).
+
 ## 3. Design patterns
 
 | Pattern | Where | Why |
 | --- | --- | --- |
-| Strategy | Clinical profiles (`ClinicalProfile`); execution modes (Sequential, Adaptive, Circuit) | Removes the OCP smell in medsim, so HYPERTENSIVE can be added without changing existing code; interchangeable execution algorithms |
+| Strategy | Clinical profiles (`ClinicalProfile`); catalog filters (`ExerciseFilter`); execution modes (Sequential, Adaptive, Circuit, Sprint 3) | Removes the OCP smell in medsim, so HYPERTENSIVE can be added without changing existing code; a new filter or execution mode is a new class, not a change to the catalog view or to the session |
 | Simple Factory / Registry | `ClinicalProfileRegistry` | One place that lists the clinical profiles, the UI does not know the concrete classes |
 | Adapter | `MedsimTelemetryProvider` implements `TelemetryProvider` | Isolates the provided simulator from the rest of the application, a fake provider can be used in tests |
-| Observer | Session listeners (`SessionListener`), safety monitor, Session Monitor UI | Decouples telemetry and session logic from the UI |
-| State | Session states (Idle, Running, Paused, Safety-Paused, Completed, Stopped) | Allowed actions depend on the current state |
-| Command | Protocol modifications (add, remove, edit in protocol with `EditItemParametersCommand`, move, drag-and-drop, group, ungroup, duplicate) | Unlimited undo/redo with two stacks, one history per protocol; each command keeps what it needs to undo itself (e.g. the previous `ParameterOverrides`, used as a Memento) |
+| Observer | `CatalogListener` (catalog → Protocols tab); `SessionListener` (session → Session Monitor UI, `SafetyMonitor`, `SessionHistory` (C-18) and the Protocols tab, which disables undo and redo during a session (C-17)) | The model notifies without knowing who listens; the safety check is a listener like the UI, so it can be tested without JavaFX |
+| State | `SessionState` with Idle, Running, Paused, Safety-Paused, Completed, Stopped; `ExerciseSession` delegates to it | Allowed actions and the effect of `tick()` depend on the current state, without a `switch` in the session |
+| Command | Protocol modifications (add, remove, edit in protocol with `EditItemParametersCommand`, move, drag-and-drop, group, ungroup, duplicate) | Unlimited undo/redo with two stacks, one history per protocol; each command keeps what it needs to undo itself (e.g. the previous `ParameterOverrides`, an immutable snapshot that plays the role of a Memento: Command + Memento for undo) |
 | Builder | `Exercise`; effective exercise of a protocol item (`ExerciseItem.resolve`, D-05) | Many parameters (name, district, duration or repetitions, intensity, max safe HR), validation in one place, reused for the protocol-specific values |
-| Composite | `ProtocolItem` with leaf `ExerciseItem` and composite `TherapyModule` (Epic 4) | A module behaves as a single protocol item (move, skip, remove, duplicate) |
+| Composite | `CompositeFilter` of the active `ExerciseFilter`s (US-40..US-43); `ProtocolItem` with leaf `ExerciseItem` and composite `TherapyModule` (Epic 4) | The filter bar sees one filter whatever the number of active filters; a module behaves as a single protocol item (move, skip, remove, duplicate) |
 | Prototype | Duplicate a Therapy Module (US-53) | Independent copy of a module without knowing its concrete structure |
 
 ## 4. Shared interfaces
@@ -142,8 +234,7 @@ the other protocols are not affected.
 | `ExerciseCatalog` | `add`, `getAll`, `findById`, `update(id, exercise)`, `remove(id)` (blocked if the exercise is used, D-02), `addListener(CatalogListener)` |
 | `CatalogListener` | Observer of the catalog (pull model): `catalogChanged()` is called after every successful add, update or remove; the Protocols tab uses it to show edited names and to never offer a deleted exercise |
 | `TherapyProtocol` | `id` (UUID), `name` (unique, case-insensitive, D-03), `targetProfile` (`ClinicalProfile`), ordered list of `ProtocolItem` with `getItems`, `getExerciseIds` (ordered ids, resolved through the catalog), `addExercise(exerciseId)`, `removeItem(position)` |
-| `ProtocolItem` / `ExerciseItem` | An occurrence of a catalog exercise in a protocol: `exerciseId` + `ParameterOverrides` (duration or repetitions, intensity; US-27, D-05), `withOverrides(overrides)`, `resolve(catalogExercise)` returning the effective `Exercise`. The same exercise can appear more than once (D-04); a protocol **references** catalog exercises and never copies them (D-05) |
-| `ParameterOverrides` | Immutable value object with optional `durationSeconds`, `targetRepetitions`, `intensity`; `none()` = no override; validated with the constants of `Exercise` (D-05) |
+| `ProtocolItem` / `ExerciseItem` | An occurrence of a catalog exercise in a protocol: `exerciseId`. The same exercise can appear more than once (D-04); a protocol **references** catalog exercises and never copies them (D-05). Protocol-specific values come with US-27 (Sprint 2 table) |
 | `ProtocolService` | `create`, `getAll`, `delete`, `findProtocolsUsing(exerciseId)` |
 | `ClinicalProfile` | Profile-specific parameters of the simulated patient |
 
@@ -151,16 +242,36 @@ Repetition-based exercises are simulated for `targetRepetitions × SECONDS_PER_R
 seconds, with `SECONDS_PER_REPETITION = 3` (team assumption, D-06). One simulated second
 corresponds to one real second.
 
-**Planned, to be finalized in the Sprint 2 planning:**
+**Sprint 2.** "Implemented" = on `develop` with tests; "Proposed" = written in P-07 to unblock the
+tasks that depend on it, to be confirmed by the owner named in brackets (D-11 for the session
+interfaces) and then marked "Agreed".
 
-| Type | Content |
-| --- | --- |
-| `TelemetryProvider` | `next(deltaSeconds, intensity, resting)`, `reset()` |
-| `SessionListener` | `onSample(...)`, `onStateChanged(...)`, `onExerciseChanged(...)` |
-| `SessionStateType` | Session states |
-| `SafetyMonitor` | Safety pause when HR > max safe HR of the current exercise or pain > `PAIN_CRITICAL_LIMIT` (7); one alert lists all causes; telemetry continues with `resting = true` (D-12) |
-| `CommandHistory` | Undo and redo stacks, one per protocol; disabled while a session is running (D-13) |
-| `SessionRecord` | Protocol, date and outcome (Completed or Stopped) of a finished session, used by the dashboard (Epic 3, D-17) |
+| Type | Package | Content | Status |
+| --- | --- | --- | --- |
+| `TelemetryProvider` | `telemetry` | `TelemetrySample next(int deltaSeconds, int intensity, boolean resting)`, `void reset()`; `FakeTelemetryProvider` in the test sources | Implemented (A-10) |
+| `MedsimTelemetryProvider` | `telemetry` | Adapter of `PatientTelemetrySimulator`, built from a `ClinicalProfile` and a seed | Implemented (A-11) |
+| `SessionListener` | `session` | `onSample(TelemetrySample sample)`, `onStateChanged(SessionStateType state)`, `onTimeChanged(int elapsedSeconds, int remainingSeconds)`; the current exercise is read from the session. `onExerciseChanged` is added in Sprint 3 with whole protocols. The methods are `default` and empty, so a listener implements only what it needs (Interface Segregation: `SessionHistory` and the Protocols tab use only `onStateChanged`) | Proposed (Christian, D-11; `default` methods proposed by Filippo for C-17, C-18) |
+| `SessionStateType` | `session` | Enum `IDLE`, `RUNNING`, `PAUSED`, `SAFETY_PAUSED`, `COMPLETED`, `STOPPED`, used by listeners and UI | Proposed (Christian, D-11) |
+| `SessionState` | `session` | `start`, `pause`, `resume`, `confirmResume`, `stop`, `tick`, `safetyPause(List<SafetyCause>)`, `getType()`; a not allowed action throws `IllegalStateException` | Proposed (Christian D-16, Raffaele A-14) |
+| `ExerciseSession` | `session` | `start(Exercise resolvedExercise, ClinicalProfile profile)`, the actions above, `getCurrentExercise()`, `getSafetyCauses()`, `addListener`; implements `SafetyPauseHandler`; constant `TICK_SECONDS` | Proposed (Christian, D-12) |
+| `SafetyPauseHandler` | `session` | `void safetyPause(List<SafetyCause> causes)` | Proposed (Raffaele, A-12) |
+| `SafetyCause` | `session` | Immutable record: `type` (`HEART_RATE` or `PAIN`), measured `value`, `limit` | Proposed (Raffaele, A-12) |
+| `SafetyMonitor` | `session` | `SessionListener`; `PAIN_CRITICAL_LIMIT = 7`; strictly greater checks; one call with every cause (D-12) | Proposed (Raffaele, A-12, A-13) |
+| `TherapyProtocol` (Sprint 2) | `model` | `insertItem(position, item)` (undo of a removal), `removeItem(position)` now `void` (CQS, C-12: the command reads the item with `getItems().get(position)` first), `moveUp(position)`, `moveDown(position)` (C-15, C-16); an invalid position throws `IndexOutOfBoundsException` and the protocol is unchanged | Proposed (Filippo) |
+| `ProtocolService` (Sprint 2) | `service` | `createFromExercises(name, profile, exerciseIds)`: same validation as `create` through one private method (D-03), ids kept in the given order, all arguments checked before the protocol is stored (C-19); `historyOf(protocolId)` (C-13) | `createFromExercises` implemented (C-19); `historyOf` proposed (Filippo) |
+| `ProtocolCommand` | `command` | `void execute()`, `void undo()`; the receiver is the `TherapyProtocol`; `description()` added with C-22 | Implemented (C-11) |
+| `CommandHistory` | `command` | `execute(command)`, `undo()`, `canUndo()`, `canRedo()`; `redo()` with C-14, last command description with C-22 | Implemented in part (C-11) |
+| `ExerciseFilter` | `service` | One method that says whether an exercise is shown; `CompositeFilter` keeps the active filters in AND | Proposed (Carmen, B-18) |
+| `SessionRecord`, `SessionHistory` | `model`, `service` | Exercise or protocol name, date, outcome (Completed or Stopped); history kept in memory (D-17); `SessionHistory` is a `SessionListener` | Proposed (Filippo, C-18) |
+| `ParameterOverrides`, `ExerciseItem.withOverrides`, `ExerciseItem.resolve`, `TherapyProtocol.setOverrides`, `EditItemParametersCommand` | `model`, `command` | Immutable value with optional `durationSeconds`, `targetRepetitions`, `intensity` (`none()` = no override), validated with the constants of `Exercise`; effective exercise built with the Builder; undoable edit (section 2, D-05) | Stretch (Filippo, C-25..C-27, D-36) |
+
+**Open points of Sprint 2.**
+
+- Where the `CommandHistory` of each protocol is kept (C-13): proposed in `ProtocolService`
+  (section 2). How the Protocols tab learns that a session is running (C-17, D-13): proposed as a
+  `SessionListener` with `default` methods. Both to confirm with Christian (D-11).
+- The seed of `MedsimTelemetryProvider` created by `MainApp`: a fixed constant, so a session can
+  be repeated in a demo.
 
 ## 5. Refactoring of edu.unisa.medsim
 
@@ -200,7 +311,21 @@ checked in the code and in the tests.
 | --- | --- | --- | --- | --- |
 | D-01 | US-01 | Max safe HR valid range 40-220 BPM inclusive (same bounds as the simulator) | Proposed | `Exercise.Builder` validation (`MIN_SAFE_HR`, `MAX_SAFE_HR`) |
 | D-02 | US-05 | Deleting an exercise used in a protocol is blocked; the message lists the protocols | Proposed | `ExerciseCatalog.remove` through `ExerciseUsageChecker`, implemented by `ProtocolService.findProtocolsUsing` (D-25) |
-| D-03 | US-06 | Duplicate protocol names are rejected (case-insensitive) | Proposed | `ProtocolService.create`, not in `TherapyProtocol`: the check needs every protocol |
+| D-03 | US-06 | Duplicate protocol names are rejected (case-insensitive) | Proposed | `ProtocolService.create` and `createFromExercises` (C-19), through the same private method; not in `TherapyProtocol`: the check needs every protocol |
 | D-04 | US-10 | The same exercise can be added more than once to a protocol | Proposed | `TherapyProtocol.addExercise`; each occurrence is a distinct `ExerciseItem` (no `equals` override), so removal by position (US-11) removes only the selected one |
 | D-05 | US-04, US-27 | Protocols reference catalog exercises by id; a protocol item may override duration or repetitions and intensity, never name, district or max safe HR | Accepted (team decision, 3 Dec) | Reference by id: `ExerciseItem.exerciseId` (Sprint 1). Overrides: `ParameterOverrides`, `ExerciseItem.resolve`, `EditItemParametersCommand` (US-27, see section 2) |
 | D-31 | US-06 | The protocol name is trimmed before the duplicate check | Proposed | `TherapyProtocol` constructor (trim) and `ProtocolService.create` (`equalsIgnoreCase`) |
+
+## 7. Decisions applied in Sprint 2
+
+| ID | Stories | Decision | Status | Where it is enforced |
+| --- | --- | --- | --- | --- |
+| D-06 | US-14 | A single exercise asks for the profile at start; 1 simulated second = 1 real second; repetitions last 3 s | Proposed | Start dialog (D-13 task); duration in `ExerciseSession` |
+| D-07 | US-15 | Elapsed and remaining time refer to the current exercise | Proposed | `ExerciseSession`, `onTimeChanged` |
+| D-09 | US-19 | Stop asks for confirmation; the session is recorded as Stopped | Proposed | Session Monitor dialog; `SessionHistory` (C-18) |
+| D-12 | US-24, US-25 | Safety pause on strictly greater; `PAIN_CRITICAL_LIMIT = 7`; telemetry continues with `resting = true`; one alert lists all causes | Proposed | `SafetyMonitor`, `SafetyPausedState`, alert dialog (A-12..A-15) |
+| D-13 | US-28 | One undo history per protocol; undo and redo disabled while a session is running | Proposed | `CommandHistory` (C-11), `ProtocolService.historyOf` (C-13), Protocols tab as a `SessionListener` (C-17) |
+| D-16 | US-40..US-44 | Filters act on the catalog view; contraindication = tags to exclude; Generate uses the visible exercises in catalog order | Proposed | `ExerciseFilter`, `CompositeFilter`, catalog controller (B-18..B-23) |
+| D-34 | US-18, US-20..US-23 | Whole protocols run in Sprint 3; Sprint 2 builds the single-exercise session, its states and the safety pause | Proposed | Scope of `ExerciseSession` |
+| D-35 | All UI stories | Views follow the interface design; common stylesheet `telerehab.css` loaded in `MainApp`, style classes instead of inline styles | Accepted | `telerehab.css` (A-17), FXML files |
+| D-36 | US-27, US-28 | US-27 is the stretch goal; with it "edit in protocol" is undoable in Sprint 2 | Accepted | `EditItemParametersCommand` (C-26) |
