@@ -1,36 +1,51 @@
 package it.unisa.telerehab.ui;
 
+import it.unisa.telerehab.command.AddExerciseCommand;
+import it.unisa.telerehab.command.CommandHistory;
+import it.unisa.telerehab.command.ExerciseNames;
+import it.unisa.telerehab.command.MoveDownCommand;
+import it.unisa.telerehab.command.MoveUpCommand;
+import it.unisa.telerehab.command.ProtocolCommand;
+import it.unisa.telerehab.command.RemoveItemCommand;
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.model.ProtocolItem;
 import it.unisa.telerehab.model.TherapyProtocol;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
-import javafx.beans.binding.BooleanBinding;
-import javafx.beans.property.SimpleStringProperty;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.ComboBox;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
-import javafx.util.StringConverter;
 
 /**
- * Controller of the Protocols tab (MVC: the view is {@code protocols-view.fxml}).
+ * Controller of the Protocols tab (MVC: the view is {@code protocols-view.fxml}), laid out as
+ * screen 4 of the interface design (C-20).
  * <p>
  * It only translates user actions into calls to the service and the model, and shows their
- * results: every rule (validation, duplicates, positions) lives in {@link ProtocolService} and
- * {@link TherapyProtocol}, which are covered by unit tests.
- * Covers C-04 (US-07), C-03 entry point (US-06), C-05 (US-08), C-06 (US-09), C-07 (US-10),
- * C-08 (US-11).
+ * results. Every change to a protocol is a {@link ProtocolCommand} run through the
+ * {@link CommandHistory} of that protocol, taken from {@link ProtocolService#historyOf}
+ * (Command pattern, C-13): this controller is the Client, the history is the Invoker and the
+ * protocol is the Receiver. Every rule (positions, first and last item, duplicates) lives in the
+ * model and the service, which are covered by unit tests.
+ * <p>
+ * Covers US-06..US-11 (Sprint 1) and, in Sprint 2, C-13 (Undo), C-14 (Redo), C-15 and C-16
+ * (arrows), C-20 (layout), C-21 (+ Add from catalog), C-22 (Last change).
  */
 public class ProtocolsController {
 
@@ -39,37 +54,62 @@ public class ProtocolsController {
     static final String PROTOCOL_SERVICE_REQUIRED_MESSAGE = "Protocol service is required.";
     static final String CATALOG_REQUIRED_MESSAGE = "Exercise catalog is required.";
     static final String VIEW_LOADER_REQUIRED_MESSAGE = "View loader is required.";
-    static final String NO_PROTOCOLS_MESSAGE = "No protocols yet. Click 'New protocol' to create one.";
+
+    static final String NO_PROTOCOLS_MESSAGE = "No protocols yet. Click '+ New' to create one.";
+    static final String NO_SELECTION_TITLE = "No protocol selected";
     static final String NO_SELECTION_MESSAGE = "Select a protocol to see its exercises.";
     static final String EMPTY_PROTOCOL_MESSAGE =
-            "This protocol has no exercises yet. Add one from the catalog below.";
-    static final String DETAIL_TITLE = "Exercises";
-    static final String DETAIL_TITLE_PREFIX = "Exercises of ";
+            "This protocol has no exercises yet. Click '+ Add from catalog'.";
+    static final String TARGET_PROFILE_PREFIX = "Target profile ";
+    static final String CARD_DETAIL_FORMAT = "%s · %d exercises";
     static final String UNKNOWN_EXERCISE = "(exercise not in the catalog)";
     static final String NAMES_SEPARATOR = ", ";
-    static final String POSITION_SEPARATOR = ". ";
+    static final String DETAIL_SEPARATOR = " · ";
+    static final String REPETITIONS_FORMAT = "%d reps";
+    static final String DURATION_FORMAT = "%02d:%02d";
+    static final String INTENSITY_FORMAT = "intensity %d";
+    static final int SECONDS_PER_MINUTE = 60;
+    static final String LAST_CHANGE_FORMAT = "Last change: %s · Undo available";
     static final String EMPTY = "";
+
+    static final String MOVE_UP_TEXT = "▲";
+    static final String MOVE_DOWN_TEXT = "▼";
+    static final String REMOVE_TEXT = "Remove";
+
+    static final String ADD_WINDOW_TITLE = "Add from catalog";
+    static final String ADD_HEADER = "Choose the exercise to add at the end of the protocol.";
+    static final String EMPTY_CATALOG_MESSAGE =
+            "The catalog is empty. Create an exercise in the Catalog tab first.";
+    static final String CHANGE_REJECTED_TITLE = "Change not possible";
+
     static final String DELETE_WINDOW_TITLE = "Delete protocol";
     static final String DELETE_QUESTION_PREFIX = "Delete the protocol '";
     static final String DELETE_QUESTION_SUFFIX = "'?";
     static final String DELETE_EXPLANATION =
             "The exercises stay in the catalog. This cannot be undone.";
 
+    /** Style classes of the common stylesheet telerehab.css (A-17, D-35). */
+    static final String STRONG_STYLE = "strong";
+    static final String MUTED_STYLE = "muted";
+    static final String POSITION_STYLE = "chip";
+    static final String DANGER_BUTTON_STYLE = "button-danger";
+
     private final ProtocolService protocolService;
     private final ExerciseCatalog catalog;
     private final ViewLoader viewLoader;
+    /** Names of the exercises for the command descriptions (C-22), read from the catalog. */
+    private final ExerciseNames exerciseNames;
 
-    @FXML private TableView<TherapyProtocol> protocolTable;
-    @FXML private TableColumn<TherapyProtocol, String> nameColumn;
-    @FXML private TableColumn<TherapyProtocol, String> profileColumn;
-    @FXML private Button deleteButton;
-    @FXML private Label detailTitle;
-    @FXML private ListView<ProtocolItem> itemList;
-    @FXML private Button removeButton;
-    @FXML private ComboBox<Exercise> catalogChoice;
+    @FXML private ListView<TherapyProtocol> protocolList;
+    @FXML private Label titleLabel;
+    @FXML private Label subtitleLabel;
+    @FXML private Button undoButton;
+    @FXML private Button redoButton;
     @FXML private Button addButton;
+    @FXML private ListView<ProtocolItem> itemList;
+    @FXML private Label lastChangeLabel;
+    @FXML private Button deleteButton;
 
-    /** The services are passed by the ControllerFactory (D-02), so every view shares the same data. */
     public ProtocolsController(ProtocolService protocolService, ExerciseCatalog catalog,
                                ViewLoader viewLoader) {
         if (protocolService == null) {
@@ -84,89 +124,96 @@ public class ProtocolsController {
         this.protocolService = protocolService;
         this.catalog = catalog;
         this.viewLoader = viewLoader;
+        this.exerciseNames = this::nameOf;
     }
 
     @FXML
     private void initialize() {
-        // C-04 (US-07): name and patient profile, informative message when there are no protocols.
-        nameColumn.setCellValueFactory(
-                cell -> new SimpleStringProperty(cell.getValue().getName()));
-        profileColumn.setCellValueFactory(
-                cell -> new SimpleStringProperty(cell.getValue().getTargetProfile().name()));
-        protocolTable.setPlaceholder(placeholder(NO_PROTOCOLS_MESSAGE));
-        protocolTable.getSelectionModel().selectedItemProperty()
-                .addListener((obs, oldSelection, newSelection) -> showItems(newSelection));
+        protocolList.setPlaceholder(placeholder(NO_PROTOCOLS_MESSAGE));
+        protocolList.setCellFactory(list -> new ProtocolCardCell());
+        protocolList.getSelectionModel().selectedItemProperty()
+                .addListener((obs, oldSelection, newSelection) -> showProtocol());
 
-        // C-06 (US-09): one row per protocol item, so the selected row index is the position
-        // passed to removeItem (C-08).
-        itemList.setCellFactory(list -> new ListCell<>() {
-            @Override
-            protected void updateItem(ProtocolItem item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty || item == null
-                        ? null
-                        : (getIndex() + 1) + POSITION_SEPARATOR + describe(item));
-            }
-        });
+        itemList.setCellFactory(list -> new ItemRowCell());
+        // The rows have their own buttons: selecting a row is not needed.
+        itemList.setFocusTraversable(false);
 
-        // C-07 (US-10): exercises chosen from the catalog by name.
-        catalogChoice.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Exercise exercise) {
-                return exercise == null ? EMPTY : exercise.getName();
-            }
-
-            @Override
-            public Exercise fromString(String text) {
-                return null; // the combo box is not editable
-            }
-        });
-        // Observer: when an exercise is added, edited or deleted in the Catalog tab, this tab
-        // updates the names shown and the exercises that can be chosen.
+        // Observer: names edited or exercises deleted in the Catalog tab are shown here at once.
         catalog.addListener(this::onCatalogChanged);
 
-        // Buttons are enabled only when their action is possible.
-        BooleanBinding noProtocolSelected =
-                protocolTable.getSelectionModel().selectedItemProperty().isNull();
-        deleteButton.disableProperty().bind(noProtocolSelected);
-        catalogChoice.disableProperty().bind(noProtocolSelected);
-        addButton.disableProperty().bind(
-                noProtocolSelected.or(catalogChoice.valueProperty().isNull()));
-        removeButton.disableProperty().bind(
-                itemList.getSelectionModel().selectedItemProperty().isNull());
-
-        refreshCatalogChoice();
         refreshProtocols();
-        showItems(null);
+        showProtocol();
     }
 
-    /** C-03 (US-06): opens the create protocol form and selects the new protocol, if any. */
+    // ===================== Actions =====================
+
     @FXML
     private void onNewProtocol() {
         ViewLoader.LoadedView<ProtocolFormController> form = viewLoader.load(PROTOCOL_FORM_VIEW);
         Stage dialog = new Stage();
         dialog.setTitle(NEW_PROTOCOL_WINDOW_TITLE);
-        dialog.initOwner(protocolTable.getScene().getWindow());
+        dialog.initOwner(protocolList.getScene().getWindow());
         dialog.initModality(Modality.WINDOW_MODAL);
         dialog.setScene(new Scene(form.root()));
         dialog.showAndWait();
         refreshProtocols();
         form.controller().getCreatedProtocol()
-                .ifPresent(created -> protocolTable.getSelectionModel().select(created));
+                .ifPresent(created -> protocolList.getSelectionModel().select(created));
     }
 
-    /**
-     * C-05 (US-08): deletes the selected protocol only after confirmation; on Cancel nothing
-     * changes. The catalog is not touched.
-     */
+    /** C-21 (US-10): the chosen catalog exercise is appended through {@link AddExerciseCommand}. */
+    @FXML
+    private void onAddFromCatalog() {
+        TherapyProtocol protocol = selectedProtocol();
+        if (protocol == null) {
+            return; // not reachable: the button is disabled in this case
+        }
+        List<Exercise> exercises = catalog.getAll();
+        if (exercises.isEmpty()) {
+            showMessage(Alert.AlertType.INFORMATION, ADD_WINDOW_TITLE, EMPTY_CATALOG_MESSAGE);
+            return;
+        }
+        ChoiceDialog<Exercise> chooser = new ChoiceDialog<>(exercises.get(0), exercises);
+        chooser.initOwner(protocolList.getScene().getWindow());
+        chooser.setTitle(ADD_WINDOW_TITLE);
+        chooser.setHeaderText(ADD_HEADER);
+        chooser.showAndWait()
+                // D-02: a protocol must never reference an exercise that is not in the catalog.
+                .filter(chosen -> catalog.findById(chosen.getId()).isPresent())
+                .ifPresent(chosen -> run(new AddExerciseCommand(protocol, chosen.getId())));
+        if (!protocol.getItems().isEmpty()) {
+            itemList.scrollTo(protocol.getItems().size() - 1);
+        }
+    }
+
+    /** C-13 (US-28). */
+    @FXML
+    private void onUndo() {
+        TherapyProtocol protocol = selectedProtocol();
+        if (protocol != null && historyOf(protocol).canUndo()) {
+            historyOf(protocol).undo();
+            showProtocol();
+        }
+    }
+
+    /** C-14 (US-29). */
+    @FXML
+    private void onRedo() {
+        TherapyProtocol protocol = selectedProtocol();
+        if (protocol != null && historyOf(protocol).canRedo()) {
+            historyOf(protocol).redo();
+            showProtocol();
+        }
+    }
+
     @FXML
     private void onDeleteProtocol() {
-        TherapyProtocol protocol = protocolTable.getSelectionModel().getSelectedItem();
+        TherapyProtocol protocol = selectedProtocol();
         if (protocol == null) {
-            return; // not reachable: the Delete button is disabled in this case
+            return; // not reachable: the button is disabled in this case
         }
         Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
-        confirmation.initOwner(protocolTable.getScene().getWindow());
+        confirmation.initOwner(protocolList.getScene().getWindow());
         confirmation.setTitle(DELETE_WINDOW_TITLE);
         confirmation.setHeaderText(
                 DELETE_QUESTION_PREFIX + protocol.getName() + DELETE_QUESTION_SUFFIX);
@@ -175,92 +222,195 @@ public class ProtocolsController {
                 .filter(ButtonType.OK::equals)
                 .ifPresent(ok -> {
                     protocolService.delete(protocol.getId());
-                    refreshProtocols(); // the selection is cleared, so the detail panel empties too
+                    refreshProtocols(); // the selection is cleared, so the detail empties too
                 });
     }
 
-    /** C-07 (US-10): appends the chosen catalog exercise; it can be added more than once (D-04). */
-    @FXML
-    private void onAddExercise() {
-        TherapyProtocol protocol = protocolTable.getSelectionModel().getSelectedItem();
-        Exercise exercise = catalogChoice.getValue();
-        if (protocol == null || exercise == null) {
-            return; // not reachable: the Add button is disabled in this case
+    /**
+     * Runs a change through the history of the selected protocol and redraws the view. The
+     * buttons already prevent invalid changes; if the model still rejects one, its message is
+     * shown and nothing changes (the history does not record it).
+     */
+    private void run(ProtocolCommand command) {
+        TherapyProtocol protocol = selectedProtocol();
+        try {
+            historyOf(protocol).execute(command);
+        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
+            showMessage(Alert.AlertType.WARNING, CHANGE_REJECTED_TITLE, e.getMessage());
         }
-        if (catalog.findById(exercise.getId()).isEmpty()) {
-            // D-02: a protocol must never reference an exercise that is not in the catalog.
-            catalogChoice.setValue(null);
-            return;
-        }
-        // Sprint 2 (US-28): this call becomes an undoable command.
-        protocol.addExercise(exercise.getId());
-        showItems(protocol);
-        itemList.scrollTo(protocol.getItems().size() - 1);
+        showProtocol();
     }
 
-    /** C-08 (US-11): removes only the selected occurrence; the catalog is not touched. */
-    @FXML
-    private void onRemoveSelected() {
-        TherapyProtocol protocol = protocolTable.getSelectionModel().getSelectedItem();
-        int position = itemList.getSelectionModel().getSelectedIndex();
-        if (protocol == null || position < 0) {
-            return; // not reachable: the Remove button is disabled in this case
-        }
-        // Sprint 2 (US-28): this call becomes an undoable command.
-        protocol.removeItem(position);
-        showItems(protocol);
-    }
+    // ===================== Display =====================
 
     private void refreshProtocols() {
-        protocolTable.getItems().setAll(protocolService.getAll());
+        protocolList.getItems().setAll(protocolService.getAll());
     }
 
-    private void refreshCatalogChoice() {
-        catalogChoice.getItems().setAll(catalog.getAll());
-    }
-
-    /**
-     * Called by the catalog after every change. Reloads the exercises that can be chosen, keeps
-     * the current choice only if it still exists (with its new values), and redraws the items so
-     * that edited names are shown.
-     */
     private void onCatalogChanged() {
-        Exercise chosen = catalogChoice.getValue();
-        refreshCatalogChoice();
-        catalogChoice.setValue(null); // forces the combo box to redraw an edited name
-        if (chosen != null) {
-            catalog.findById(chosen.getId()).ifPresent(catalogChoice::setValue);
-        }
-        itemList.refresh();
+        protocolList.refresh();
+        showProtocol();
     }
 
-    /** C-06 (US-09): shows the items of the protocol in prescribed order, or an informative message. */
-    private void showItems(TherapyProtocol protocol) {
-        itemList.getSelectionModel().clearSelection();
-        if (protocol == null) {
-            detailTitle.setText(DETAIL_TITLE);
+    /** Redraws the right card from the selected protocol and its history. */
+    private void showProtocol() {
+        TherapyProtocol protocol = selectedProtocol();
+        boolean none = protocol == null;
+        deleteButton.setDisable(none);
+        addButton.setDisable(none);
+        if (none) {
+            titleLabel.setText(NO_SELECTION_TITLE);
+            subtitleLabel.setText(EMPTY);
             itemList.setPlaceholder(placeholder(NO_SELECTION_MESSAGE));
             itemList.getItems().clear();
+            undoButton.setDisable(true);
+            redoButton.setDisable(true);
+            lastChangeLabel.setText(EMPTY);
             return;
         }
-        detailTitle.setText(DETAIL_TITLE_PREFIX + protocol.getName());
+        CommandHistory history = historyOf(protocol);
+        titleLabel.setText(protocol.getName());
+        // C-24 will add "· about N min" when the duration rule of D-12 is on develop.
+        subtitleLabel.setText(TARGET_PROFILE_PREFIX + protocol.getTargetProfile().name());
         itemList.setPlaceholder(placeholder(EMPTY_PROTOCOL_MESSAGE));
         itemList.getItems().setAll(protocol.getItems());
+        itemList.refresh(); // positions changed: the arrows of every row must be recomputed
+        undoButton.setDisable(!history.canUndo());
+        redoButton.setDisable(!history.canRedo());
+        lastChangeLabel.setText(history.describeLastChange(exerciseNames)
+                .map(description -> String.format(LAST_CHANGE_FORMAT, description))
+                .orElse(EMPTY));
+        protocolList.refresh(); // the card shows the number of exercises
     }
 
-    /**
-     * Text of an item: the names of its exercises, read from the catalog because the protocol
-     * only references them (D-05). Works for any {@link ProtocolItem}, so also for future modules.
-     */
-    private String describe(ProtocolItem item) {
+    private TherapyProtocol selectedProtocol() {
+        return protocolList.getSelectionModel().getSelectedItem();
+    }
+
+    private CommandHistory historyOf(TherapyProtocol protocol) {
+        return protocolService.historyOf(protocol.getId());
+    }
+
+    private String nameOf(UUID exerciseId) {
+        return catalog.findById(exerciseId).map(Exercise::getName).orElse(UNKNOWN_EXERCISE);
+    }
+
+    private String namesOf(ProtocolItem item) {
         return item.getExerciseIds().stream()
-                .map(id -> catalog.findById(id).map(Exercise::getName).orElse(UNKNOWN_EXERCISE))
+                .map(this::nameOf)
                 .collect(Collectors.joining(NAMES_SEPARATOR));
+    }
+
+    /** "15 reps · intensity 4" or "03:00 · intensity 5", from the catalog exercise. */
+    private String detailOf(ProtocolItem item) {
+        return item.getExerciseIds().stream()
+                .map(catalog::findById)
+                .flatMap(Optional::stream)
+                .map(ProtocolsController::dose)
+                .collect(Collectors.joining(NAMES_SEPARATOR));
+    }
+
+    static String dose(Exercise exercise) {
+        String amount = exercise.getTargetRepetitions() != null
+                ? String.format(REPETITIONS_FORMAT, exercise.getTargetRepetitions())
+                : String.format(DURATION_FORMAT,
+                        exercise.getDurationSeconds() / SECONDS_PER_MINUTE,
+                        exercise.getDurationSeconds() % SECONDS_PER_MINUTE);
+        return amount + DETAIL_SEPARATOR + String.format(INTENSITY_FORMAT, exercise.getIntensity());
+    }
+
+    private void showMessage(Alert.AlertType type, String title, String message) {
+        Alert alert = new Alert(type);
+        alert.initOwner(protocolList.getScene().getWindow());
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.setContentText(message);
+        alert.showAndWait();
     }
 
     private static Label placeholder(String message) {
         Label label = new Label(message);
         label.setWrapText(true);
+        label.getStyleClass().add(MUTED_STYLE);
         return label;
+    }
+
+    private static Region spacer() {
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        return spacer;
+    }
+
+    // ===================== Cells =====================
+
+    /** Left list: one card per protocol, "PROFILE · N exercises" (US-07, C-20). */
+    private final class ProtocolCardCell extends ListCell<TherapyProtocol> {
+        private final Label name = new Label();
+        private final Label detail = new Label();
+        private final VBox card = new VBox(2, name, detail);
+
+        ProtocolCardCell() {
+            name.getStyleClass().add(STRONG_STYLE);
+            detail.getStyleClass().add(MUTED_STYLE);
+        }
+
+        @Override
+        protected void updateItem(TherapyProtocol protocol, boolean empty) {
+            super.updateItem(protocol, empty);
+            setText(null);
+            if (empty || protocol == null) {
+                setGraphic(null);
+                return;
+            }
+            name.setText(protocol.getName());
+            detail.setText(String.format(CARD_DETAIL_FORMAT,
+                    protocol.getTargetProfile().name(), protocol.getItems().size()));
+            setGraphic(card);
+        }
+    }
+
+    /**
+     * Right list: one row per protocol item with position, name, dose and intensity, and its own
+     * up, down and Remove buttons (C-20). The row index is the position given to the commands.
+     */
+    private final class ItemRowCell extends ListCell<ProtocolItem> {
+        private final Label position = new Label();
+        private final Label name = new Label();
+        private final Label detail = new Label();
+        private final Button up = new Button(MOVE_UP_TEXT);
+        private final Button down = new Button(MOVE_DOWN_TEXT);
+        private final Button remove = new Button(REMOVE_TEXT);
+        private final HBox row;
+
+        ItemRowCell() {
+            position.getStyleClass().add(POSITION_STYLE);
+            name.getStyleClass().add(STRONG_STYLE);
+            detail.getStyleClass().add(MUTED_STYLE);
+            remove.getStyleClass().add(DANGER_BUTTON_STYLE);
+            up.setOnAction(e -> run(new MoveUpCommand(selectedProtocol(), getIndex())));
+            down.setOnAction(e -> run(new MoveDownCommand(selectedProtocol(), getIndex())));
+            remove.setOnAction(e -> run(new RemoveItemCommand(selectedProtocol(), getIndex())));
+            row = new HBox(12, position, new VBox(2, name, detail), spacer(), up, down, remove);
+            row.setAlignment(Pos.CENTER_LEFT);
+        }
+
+        @Override
+        protected void updateItem(ProtocolItem item, boolean empty) {
+            super.updateItem(item, empty);
+            setText(null);
+            TherapyProtocol protocol = selectedProtocol();
+            if (empty || item == null || protocol == null) {
+                setGraphic(null);
+                return;
+            }
+            int index = getIndex();
+            position.setText(String.valueOf(index + 1));
+            name.setText(namesOf(item));
+            detail.setText(detailOf(item));
+            // US-30, US-31: the rule is asked to the model, not repeated here.
+            up.setDisable(!protocol.canMoveUp(index));
+            down.setDisable(!protocol.canMoveDown(index));
+            setGraphic(row);
+        }
     }
 }
