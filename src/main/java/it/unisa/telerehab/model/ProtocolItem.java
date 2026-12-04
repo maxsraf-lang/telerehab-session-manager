@@ -1,7 +1,9 @@
 package it.unisa.telerehab.model;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * An element of a {@link TherapyProtocol}.
@@ -20,4 +22,13 @@ public interface ProtocolItem {
      * @return an unmodifiable, ordered list of exercise ids, never empty
      */
     List<UUID> getExerciseIds();
+
+    /**
+     * Returns how long this item lasts when it is executed (C-24): a leaf the simulated duration
+     * of its effective exercise, a composite the sum of its children.
+     *
+     * @param catalog finds a catalog exercise by id (for example {@code ExerciseCatalog::findById})
+     * @return the simulated duration in seconds, 0 if the exercise is not in the catalog
+     */
+    int getSimulatedDurationSeconds(Function<UUID, Optional<Exercise>> catalog);
 }

@@ -2,7 +2,9 @@ package it.unisa.telerehab.model;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * One occurrence of a catalog exercise inside a {@link TherapyProtocol} (leaf of the Composite).
@@ -104,6 +106,21 @@ public final class ExerciseItem implements ProtocolItem {
     @Override
     public List<UUID> getExerciseIds() {
         return List.of(exerciseId);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Uses the effective exercise ({@link #resolve}), so a duration or a number of repetitions
+     * changed in this protocol (US-27) is counted, and {@link Exercise#getSimulatedDurationSeconds}
+     * keeps the rule "repetitions x 3 s" in one place (D-06).
+     */
+    @Override
+    public int getSimulatedDurationSeconds(Function<UUID, Optional<Exercise>> catalog) {
+        return catalog.apply(exerciseId)
+                .map(this::resolve)
+                .map(Exercise::getSimulatedDurationSeconds)
+                .orElse(0);
     }
 
     // equals/hashCode are intentionally NOT overridden: the same exercise can appear twice in a
