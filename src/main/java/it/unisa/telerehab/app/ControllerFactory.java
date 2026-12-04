@@ -1,85 +1,60 @@
 package it.unisa.telerehab.app;
 
-import java.lang.reflect.Constructor;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import javafx.util.Callback;
 
 /**
- * Controller factory given to every {@code FXMLLoader} (task D-02).
+ * Controller factory given to every {@code FXMLLoader} (tasks D-02, D-21).
  * <p>
- * The services are created once in {@link MainApp} and registered here. When an FXML file
- * declares {@code fx:controller}, the loader asks this factory for the controller, and the
- * factory calls the controller's public constructor whose parameters are all registered
- * services, passing the shared instances. So every view works on the same data, and
- * controllers never create services themselves.
+ * When an FXML file declares {@code fx:controller}, the loader asks this factory for the
+ * controller. {@link MainApp} registers, for each controller class, how to create it with the
+ * shared services, for example
+ * {@code register(CatalogController.class, () -> new CatalogController(catalog, viewLoader))}.
+ * So every view works on the same data, and controllers never create services themselves.
  * <p>
- * The factory has no list of controllers: a new controller only needs a public constructor
- * that asks for the services it uses, and this class is never modified (Open/Closed Principle).
+ * A new controller needs one more {@code register} line in {@link MainApp}; if it is missing,
+ * the application stops at start-up with a message that names the controller.
  */
 public final class ControllerFactory implements Callback<Class<?>, Object> {
 
-    static final String SERVICE_REQUIRED_MESSAGE = "Service type and instance are required.";
-    static final String NO_USABLE_CONSTRUCTOR_MESSAGE =
-            "No public constructor whose parameters are all registered services in ";
-    static final String CREATION_FAILED_MESSAGE = "Cannot create controller ";
+    static final String CREATOR_REQUIRED_MESSAGE = "Controller type and creator are required.";
+    static final String NO_CREATOR_MESSAGE = "No creator registered in MainApp for controller ";
 
-    private final Map<Class<?>, Object> services = new HashMap<>();
+    private final Map<Class<?>, Supplier<?>> creators = new HashMap<>();
 
     /**
-     * Registers a shared service. Controllers receive it when their constructor declares a
-     * parameter of exactly this type.
+     * Registers how to create a controller.
      *
-     * @param type    the type controllers ask for (a class or an interface), not null
-     * @param service the shared instance, not null
-     * @param <T>     type of the service
+     * @param controllerType the class named by {@code fx:controller}, not null
+     * @param creator        creates a new controller with its services, not null
+     * @param <T>            type of the controller
      * @return this factory, so that calls can be chained
-     * @throws IllegalArgumentException if {@code type} or {@code service} is null
+     * @throws IllegalArgumentException if an argument is null
      */
-    public <T> ControllerFactory register(Class<T> type, T service) {
-        if (type == null || service == null) {
-            throw new IllegalArgumentException(SERVICE_REQUIRED_MESSAGE);
+    public <T> ControllerFactory register(Class<T> controllerType, Supplier<? extends T> creator) {
+        if (controllerType == null || creator == null) {
+            throw new IllegalArgumentException(CREATOR_REQUIRED_MESSAGE);
         }
-        services.put(type, service);
+        creators.put(controllerType, creator);
         return this;
     }
 
     /**
      * Creates the controller requested by an {@code FXMLLoader}.
-     * <p>
-     * Among the public constructors whose parameters are all registered services, the one with
-     * the most parameters is used; a public no-argument constructor is therefore always usable.
      *
      * @param controllerType the class named by {@code fx:controller}
-     * @return a new controller instance with its services
-     * @throws IllegalStateException if no constructor is usable or the constructor fails
+     * @return a new controller instance, created by its registered creator
+     * @throws IllegalStateException if no creator is registered for this class
      */
     @Override
     public Object call(Class<?> controllerType) {
-        Constructor<?> constructor = findUsableConstructor(controllerType);
-        Object[] arguments = Arrays.stream(constructor.getParameterTypes())
-                .map(services::get)
-                .toArray();
-        try {
-            return constructor.newInstance(arguments);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(CREATION_FAILED_MESSAGE + controllerType.getName(), e);
+        Supplier<?> creator = creators.get(controllerType);
+        if (creator == null) {
+            throw new IllegalStateException(NO_CREATOR_MESSAGE + controllerType);
         }
-    }
-
-    private Constructor<?> findUsableConstructor(Class<?> controllerType) {
-        return Arrays.stream(controllerType.getConstructors())
-                .filter(this::hasOnlyRegisteredParameters)
-                .max(Comparator.comparingInt(Constructor::getParameterCount))
-                .orElseThrow(() -> new IllegalStateException(
-                        NO_USABLE_CONSTRUCTOR_MESSAGE + controllerType.getName()));
-    }
-
-    private boolean hasOnlyRegisteredParameters(Constructor<?> constructor) {
-        return services.keySet().containsAll(List.of(constructor.getParameterTypes()));
+        return creator.get();
     }
 }

@@ -1,18 +1,21 @@
 package it.unisa.telerehab.app;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import it.unisa.telerehab.service.ExerciseCatalog;
-import it.unisa.telerehab.service.ExerciseUsageChecker;
 import it.unisa.telerehab.service.ProtocolService;
 
+/**
+ * Tests of {@link ControllerFactory} (D-02, D-21): controllers are created by the creators
+ * registered in MainApp, and two controllers can share the same service instance.
+ */
 class ControllerFactoryTest {
 
     private ControllerFactory factory;
@@ -24,23 +27,24 @@ class ControllerFactoryTest {
         catalog = new ExerciseCatalog();
         protocolService = new ProtocolService();
         factory = new ControllerFactory()
-                .register(ExerciseCatalog.class, catalog)
-                .register(ProtocolService.class, protocolService);
+                .register(CatalogController.class, () -> new CatalogController(catalog))
+                .register(TwoServicesController.class,
+                        () -> new TwoServicesController(catalog, protocolService));
     }
 
     @Test
-    void createsControllerWithNoArgumentConstructor() {
-        assertInstanceOf(NoServiceController.class, factory.call(NoServiceController.class));
+    void createsTheRequestedController() {
+        assertInstanceOf(CatalogController.class, factory.call(CatalogController.class));
     }
 
     @Test
-    void injectsTheRegisteredService() {
+    void createdControllerReceivesTheRegisteredService() {
         CatalogController controller = (CatalogController) factory.call(CatalogController.class);
         assertSame(catalog, controller.catalog);
     }
 
     @Test
-    void injectsSeveralServices() {
+    void createdControllerReceivesSeveralServices() {
         TwoServicesController controller =
                 (TwoServicesController) factory.call(TwoServicesController.class);
         assertSame(catalog, controller.catalog);
@@ -61,89 +65,53 @@ class ControllerFactoryTest {
     }
 
     @Test
-    void prefersTheConstructorWithMostRegisteredServices() {
-        OverloadedController controller =
-                (OverloadedController) factory.call(OverloadedController.class);
-        assertSame(catalog, controller.catalog);
-    }
-
-    @Test
-    void injectsAServiceRegisteredByItsInterface() {
-        factory.register(ExerciseUsageChecker.class, protocolService);
-        UsageController controller = (UsageController) factory.call(UsageController.class);
-        assertSame(protocolService, controller.usageChecker);
-    }
-
-    @Test
-    void rejectsControllerThatNeedsAnUnregisteredService() {
+    void unregisteredControllerIsRejectedWithItsName() {
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> factory.call(UsageController.class));
-        assertTrue(e.getMessage().contains(UsageController.class.getName()));
+                () -> factory.call(UnregisteredController.class));
+        assertEquals(ControllerFactory.NO_CREATOR_MESSAGE + UnregisteredController.class,
+                e.getMessage());
     }
 
     @Test
-    void wrapsAnExceptionThrownByTheControllerConstructor() {
-        assertThrows(IllegalStateException.class, () -> factory.call(FailingController.class));
+    void registerReturnsTheSameFactoryForChaining() {
+        assertSame(factory, factory.register(UnregisteredController.class,
+                UnregisteredController::new));
     }
 
     @Test
-    void rejectsNullServiceType() {
-        assertThrows(IllegalArgumentException.class, () -> factory.register(null, catalog));
+    void nullControllerTypeIsRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> factory.register(null, () -> new CatalogController(catalog)));
+        assertEquals(ControllerFactory.CREATOR_REQUIRED_MESSAGE, e.getMessage());
     }
 
     @Test
-    void rejectsNullServiceInstance() {
-        assertThrows(IllegalArgumentException.class,
-                () -> factory.register(ExerciseCatalog.class, null));
+    void nullCreatorIsRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> factory.register(CatalogController.class, null));
+        assertEquals(ControllerFactory.CREATOR_REQUIRED_MESSAGE, e.getMessage());
     }
 
-    // Fake controllers: public, as FXML controllers are, so that getConstructors() sees them.
+    // Fake controllers, so that these tests do not need JavaFX.
 
-    public static class NoServiceController {
-        public NoServiceController() {
-        }
-    }
-
-    public static class CatalogController {
+    static class CatalogController {
         final ExerciseCatalog catalog;
 
-        public CatalogController(ExerciseCatalog catalog) {
+        CatalogController(ExerciseCatalog catalog) {
             this.catalog = catalog;
         }
     }
 
-    public static class TwoServicesController {
+    static class TwoServicesController {
         final ExerciseCatalog catalog;
         final ProtocolService protocolService;
 
-        public TwoServicesController(ExerciseCatalog catalog, ProtocolService protocolService) {
+        TwoServicesController(ExerciseCatalog catalog, ProtocolService protocolService) {
             this.catalog = catalog;
             this.protocolService = protocolService;
         }
     }
 
-    public static class OverloadedController {
-        ExerciseCatalog catalog;
-
-        public OverloadedController() {
-        }
-
-        public OverloadedController(ExerciseCatalog catalog) {
-            this.catalog = catalog;
-        }
-    }
-
-    public static class UsageController {
-        final ExerciseUsageChecker usageChecker;
-
-        public UsageController(ExerciseUsageChecker usageChecker) {
-            this.usageChecker = usageChecker;
-        }
-    }
-
-    public static class FailingController {
-        public FailingController() {
-            throw new IllegalStateException("constructor failure");
-        }
+    static class UnregisteredController {
     }
 }

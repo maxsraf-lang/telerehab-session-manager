@@ -3,6 +3,10 @@ package it.unisa.telerehab.app;
 import edu.unisa.medsim.ClinicalProfileRegistry;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
+import it.unisa.telerehab.ui.CatalogController;
+import it.unisa.telerehab.ui.ExerciseFormController;
+import it.unisa.telerehab.ui.ProtocolFormController;
+import it.unisa.telerehab.ui.ProtocolsController;
 import it.unisa.telerehab.ui.ViewLoader;
 import javafx.application.Application;
 import javafx.scene.Parent;
@@ -10,11 +14,12 @@ import javafx.scene.Scene;
 import javafx.stage.Stage;
 
 /**
- * JavaFX entry point of the Telerehab Session Manager and composition root of the application.
+ * JavaFX entry point of the Telerehab Session Manager.
  *
- * <p>It creates <b>one</b> instance of each service, registers them in the
- * {@link ControllerFactory} and opens the main window (D-01). Every controller receives the
- * same instances (D-02), so a change made in one tab is visible in the others.</p>
+ * <p>It creates <b>one</b> instance of each service, registers in the {@link ControllerFactory}
+ * how to create each controller with those services, and opens the main window (D-01). Every
+ * controller receives the same instances (D-02, D-21), so a change made in one tab is visible in
+ * the others.</p>
  */
 public class MainApp extends Application {
 
@@ -33,8 +38,8 @@ public class MainApp extends Application {
     }
 
     /**
-     * Creates the shared services and the loader that gives them to every controller.
-     * New shared services are registered here, and only here.
+     * Creates the shared services and registers how to create each controller with them.
+     * A new controller needs one more {@code register} line here.
      */
     private static ViewLoader createViewLoader() {
         ControllerFactory controllerFactory = new ControllerFactory();
@@ -44,12 +49,16 @@ public class MainApp extends Application {
         ExerciseCatalog catalog = new ExerciseCatalog(protocolService);
         // The create protocol form offers only registered profiles (US-06, C-03).
         ClinicalProfileRegistry profileRegistry = new ClinicalProfileRegistry();
+        // One line per controller: which shared services it receives (D-21).
         controllerFactory
-                .register(ExerciseCatalog.class, catalog)
-                .register(ProtocolService.class, protocolService)
-                .register(ClinicalProfileRegistry.class, profileRegistry)
-                // Registered too, so that a controller can open dialogs with the same factory.
-                .register(ViewLoader.class, viewLoader);
+                .register(CatalogController.class,
+                        () -> new CatalogController(catalog, viewLoader))
+                .register(ExerciseFormController.class,
+                        () -> new ExerciseFormController(catalog))
+                .register(ProtocolsController.class,
+                        () -> new ProtocolsController(protocolService, catalog, viewLoader))
+                .register(ProtocolFormController.class,
+                        () -> new ProtocolFormController(protocolService, profileRegistry));
         return viewLoader;
     }
 
