@@ -22,6 +22,9 @@ public final class ViewLoader {
     static final String CONTROLLER_FACTORY_REQUIRED_MESSAGE = "Controller factory is required.";
     static final String VIEW_NOT_FOUND_MESSAGE = "FXML view not found: ";
     static final String VIEW_NOT_LOADED_MESSAGE = "Cannot load FXML view: ";
+    /** Common stylesheet of every view, main window and dialogs (D-35, task A-17). */
+    static final String STYLESHEET = "telerehab.css";
+    static final String STYLESHEET_NOT_FOUND_MESSAGE = "Stylesheet not found: ";
 
     private final Callback<Class<?>, Object> controllerFactory;
 
@@ -54,11 +57,28 @@ public final class ViewLoader {
         loader.setControllerFactory(controllerFactory);
         try {
             Parent root = loader.load();
+            root.getStylesheets().add(stylesheetUrl()); // A-17
             C controller = loader.getController();
             return new LoadedView<>(root, controller);
         } catch (IOException e) {
             throw new UncheckedIOException(VIEW_NOT_LOADED_MESSAGE + fxmlFileName, e);
         }
+    }
+
+    // A-17
+    /**
+     * The common stylesheet is added to the root of every view, not only to the main scene,
+     * because the dialogs are shown in a scene of their own (D-35).
+     *
+     * @return the URL of {@value #STYLESHEET}
+     * @throws IllegalStateException if the stylesheet is missing from the resources
+     */
+    private static String stylesheetUrl() {
+        URL url = ViewLoader.class.getResource(VIEWS_FOLDER + STYLESHEET);
+        if (url == null) {
+            throw new IllegalStateException(STYLESHEET_NOT_FOUND_MESSAGE + STYLESHEET);
+        }
+        return url.toExternalForm();
     }
 
     /**

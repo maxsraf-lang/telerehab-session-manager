@@ -31,11 +31,11 @@
             <padding>
                 <Insets bottom="12"/>
             </padding>
-            <Label text="Exercise catalog" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
+            <Label text="Exercise catalog" styleClass="section-title"/>
             <Region HBox.hgrow="ALWAYS"/>
-            <Button text="New exercise" onAction="#onNewExercise"/>
+            <Button text="New exercise" styleClass="button-primary" onAction="#onNewExercise"/>
             <Button fx:id="editButton" text="Edit" onAction="#onEditExercise"/>
-            <Button fx:id="deleteButton" text="Delete" onAction="#onDeleteExercise"/>
+            <Button fx:id="deleteButton" text="Delete" styleClass="button-danger" onAction="#onDeleteExercise"/>
         </HBox>
     </top>
 
@@ -57,7 +57,7 @@
             <BorderPane.margin>
                 <Insets left="12"/>
             </BorderPane.margin>
-            <Label text="Details" style="-fx-font-size: 14px; -fx-font-weight: bold;"/>
+            <Label text="Details" styleClass="subsection-title"/>
             <GridPane hgap="12" vgap="8">
                 <columnConstraints>
                     <ColumnConstraints minWidth="110"/>

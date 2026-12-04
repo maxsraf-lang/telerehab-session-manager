@@ -1,0 +1,115 @@
+/*
+ * Common stylesheet of the Telerehab Session Manager (D-35, task A-17).
+ *
+ * Loaded once by ViewLoader on the root of every view, so the main window and the dialogs
+ * share the same look. FXML files use the style classes below, never inline styles.
+ *
+ * Colours of the interface design are declared once in .root as looked-up colours
+ * (-tr-...), and every rule refers to them by name: a colour changes in one place only.
+ * Orange (-tr-danger) is reserved for safety alerts and destructive actions.
+ */
+
+/* ---------- Palette and base ---------- */
+
+.root {
+    /* Looked-up colours of the design */
+    -tr-bg: #F4F7F8;            /* window background */
+    -tr-surface: #FFFFFF;       /* cards, tables, dialogs */
+    -tr-ink: #12202B;           /* main text */
+    -tr-muted: #4A5A66;         /* secondary text */
+    -tr-border: #DCE3E7;        /* card and table borders */
+    -tr-accent: #0F766E;        /* primary actions, selection */
+    -tr-accent-dark: #0F5F59;   /* primary action on hover */
+    -tr-accent-soft: #E2F1EF;   /* chips, selected rows */
+    -tr-danger: #C2410C;        /* safety alerts, destructive actions */
+    -tr-danger-soft: #FBE3D6;   /* background of alerts */
+
+    /* JavaFX (Modena) colours mapped to the palette, so the standard controls follow it */
+    -fx-accent: -tr-accent;
+    -fx-focus-color: -tr-accent;
+    -fx-faint-focus-color: transparent;
+    -fx-text-base-color: -tr-ink;
+
+    -fx-background-color: -tr-bg;
+    -fx-font-size: 13px;
+}
+
+/* ---------- Text ---------- */
+
+.title {                        /* dialog titles */
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -tr-ink;
+}
+
+.section-title {                /* title of a tab */
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -tr-ink;
+}
+
+.subsection-title {             /* title of a panel inside a tab */
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -tr-ink;
+}
+
+.strong {
+    -fx-font-weight: bold;
+}
+
+.muted {
+    -fx-text-fill: -tr-muted;
+}
+
+.mono {                         /* numbers that change: HR, SpO2, time */
+    -fx-font-family: "monospace";
+}
+
+.error {                        /* validation messages of the forms */
+    -fx-text-fill: -tr-danger;
+}
+
+/* ---------- Containers ---------- */
+
+.card {
+    -fx-background-color: -tr-surface;
+    -fx-background-radius: 8;
+    -fx-border-color: -tr-border;
+    -fx-border-radius: 8;
+    -fx-padding: 12;
+}
+
+/* ---------- Buttons ---------- */
+
+.button-primary {
+    -fx-background-color: -tr-accent;
+    -fx-text-fill: white;
+    -fx-background-radius: 6;
+}
+
+.button-primary:hover {
+    -fx-background-color: -tr-accent-dark;
+}
+
+.button-danger {
+    -fx-background-color: -tr-surface;
+    -fx-text-fill: -tr-danger;
+    -fx-border-color: -tr-danger;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.button-danger:hover {
+    -fx-background-color: -tr-danger-soft;
+}
+
+/* ---------- Chips (clinical tags extend this class in tags.css, B-17) ---------- */
+
+.chip {
+    -fx-background-color: -tr-accent-soft;
+    -fx-text-fill: -tr-accent-dark;
+    -fx-background-radius: 999;
+    -fx-padding: 2 8 2 8;
+    -fx-font-size: 11px;
+}

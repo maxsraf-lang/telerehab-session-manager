@@ -3,7 +3,6 @@ package it.unisa.telerehab.ui;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -34,5 +33,10 @@ class ViewLoaderTest {
     @ValueSource(strings = {"main-view.fxml", "catalog-view.fxml", "protocols-view.fxml"})
     void mainWindowViewsAreInTheViewsFolder(String fxmlFileName) {
         assertNotNull(ViewLoader.class.getResource(ViewLoader.VIEWS_FOLDER + fxmlFileName));
+    }
+    @Test
+    void commonStylesheetIsInTheViewsFolder() {
+        assertNotNull(ViewLoader.class.getResource(ViewLoader.VIEWS_FOLDER + ViewLoader.STYLESHEET),
+                "D-35: every view loads " + ViewLoader.STYLESHEET);
     }
 }

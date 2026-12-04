@@ -13,9 +13,9 @@
         <Insets top="24" right="24" bottom="24" left="24"/>
     </padding>
 
-    <Label text="Telerehab Session Manager" style="-fx-font-size: 20px; -fx-font-weight: bold;"/>
+    <Label text="Telerehab Session Manager" styleClass="title"/>
     <Label text="Pre-Game check: CARDIAC_REHAB patient, intensity 6, seed 42"/>
-    <Label fx:id="sampleLabel" style="-fx-font-family: monospace;" wrapText="true"/>
+    <Label fx:id="sampleLabel" styleClass="mono" wrapText="true"/>
 
     <HBox spacing="12" alignment="CENTER">
         <Button text="Step (+1 s)" onAction="#onStep" defaultButton="true"/>

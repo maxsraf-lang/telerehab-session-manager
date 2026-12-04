@@ -29,10 +29,10 @@
             <padding>
                 <Insets bottom="12"/>
             </padding>
-            <Label text="Therapy protocols" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
+            <Label text="Therapy protocols" styleClass="section-title"/>
             <Region HBox.hgrow="ALWAYS"/>
-            <Button text="New protocol" onAction="#onNewProtocol"/>
-            <Button fx:id="deleteButton" text="Delete protocol" onAction="#onDeleteProtocol"/>
+            <Button text="New protocol" styleClass="button-primary" onAction="#onNewProtocol"/>
+            <Button fx:id="deleteButton" text="Delete protocol" styleClass="button-danger" onAction="#onDeleteProtocol"/>
         </HBox>
     </top>
     <center>
@@ -52,10 +52,10 @@
                 <Insets left="12"/>
             </BorderPane.margin>
             <Label fx:id="detailTitle" text="Exercises" wrapText="true"
-                   style="-fx-font-size: 14px; -fx-font-weight: bold;"/>
+                   styleClass="subsection-title"/>
             <ListView fx:id="itemList" VBox.vgrow="ALWAYS"/>
             <Button fx:id="removeButton" text="Remove selected" onAction="#onRemoveSelected"/>
-            <Label text="Add from catalog" style="-fx-font-weight: bold;">
+            <Label text="Add from catalog" styleClass="strong">
                 <VBox.margin>
                     <Insets top="8"/>
                 </VBox.margin>
