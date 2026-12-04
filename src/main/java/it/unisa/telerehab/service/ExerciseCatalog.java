@@ -1,12 +1,15 @@
 package it.unisa.telerehab.service;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import it.unisa.telerehab.model.ClinicalTag;
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.model.TherapyProtocol;
 
@@ -26,6 +29,8 @@ public class ExerciseCatalog {
     public static final String EXERCISE_NOT_FOUND_MESSAGE = "No exercise in the catalog with id ";
     public static final String USAGE_CHECKER_REQUIRED_MESSAGE = "Exercise usage checker is required.";
     public static final String LISTENER_REQUIRED_MESSAGE = "Catalog listener is required.";
+    public static final String TAG_REQUIRED_MESSAGE = "A clinical tag must not be null.";
+    public static final String TAG_ALREADY_PRESENT_MESSAGE = "The exercise already has the tag ";
     public static final String ID_MISMATCH_MESSAGE =
             "The edited exercise must keep the id of the exercise it replaces: ";
 
@@ -118,6 +123,32 @@ public class ExerciseCatalog {
         // put on an existing key keeps the insertion order of LinkedHashMap.
         exercises.put(id, exercise);
         notifyListeners();
+    }
+    
+    /**
+     * Adds a clinical tag to an exercise of the catalog (US-37). The exercise keeps its id, its
+     * position and its other tags; listeners are notified as for {@link #update}.
+     *
+     * @param id  id of the exercise, not null
+     * @param tag the tag to add, not null
+     * @throws IllegalArgumentException if {@code id} or {@code tag} is null, no exercise has this
+     *                                  id, or the exercise already has the tag (the message, one
+     *                                  of the {@code *_MESSAGE} constants, can be shown as it is);
+     *                                  in every error case the catalog is unchanged
+     */
+    public void addTag(UUID id, ClinicalTag tag) {
+        requireExisting(id);
+        if (tag == null) {
+            throw new IllegalArgumentException(TAG_REQUIRED_MESSAGE);
+        }
+        Exercise exercise = exercises.get(id);
+        if (exercise.getTags().contains(tag)) {
+            throw new IllegalArgumentException(TAG_ALREADY_PRESENT_MESSAGE + tag + ".");
+        }
+        Set<ClinicalTag> newTags = EnumSet.noneOf(ClinicalTag.class);
+        newTags.addAll(exercise.getTags());
+        newTags.add(tag);
+        update(id, exercise.toBuilder().tags(newTags).build());
     }
 
     /**
