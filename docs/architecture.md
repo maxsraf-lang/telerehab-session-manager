@@ -230,7 +230,7 @@ shown; `DistrictFilter`, `ExcludeTagsFilter` (hidden if it has at least one sele
 
 | Type | Content |
 | --- | --- |
-| `Exercise` | Immutable, created with a Builder. Fields: `id` (UUID), `name`, `district` (`AnatomicalDistrict`), `durationSeconds` **or** `targetRepetitions` (> 0), `intensity` (0..10), `maxSafeHeartRate` (40..220 BPM, D-01). Edited with `toBuilder()`, which keeps the same `id` |
+| `Exercise` | Immutable, created with a Builder. Fields: `id` (UUID), `name`, `district` (`AnatomicalDistrict`), `durationSeconds` **or** `targetRepetitions` (> 0), `intensity` (0..10), `maxSafeHeartRate` (40..220 BPM, D-01). Edited with `toBuilder()`, which keeps the same `id`. `getSimulatedDurationSeconds()`: the duration, or `targetRepetitions × SECONDS_PER_REPETITION` (D-06, agreed in D-11, used by the session and by the protocol total time) |
 | `AnatomicalDistrict` | `UPPER_LIMB`, `LOWER_LIMB`, `CORE`, `CARDIO` |
 | `ExerciseCatalog` | `add`, `getAll`, `findById`, `update(id, exercise)`, `remove(id)` (blocked if the exercise is used, D-02), `addListener(CatalogListener)` |
 | `CatalogListener` | Observer of the catalog (pull model): `catalogChanged()` is called after every successful add, update or remove; the Protocols tab uses it to show edited names and to never offer a deleted exercise |
@@ -251,8 +251,9 @@ interfaces) and then marked "Agreed".
 | --- | --- | --- | --- |
 | `TelemetryProvider` | `telemetry` | `TelemetrySample next(int deltaSeconds, int intensity, boolean resting)`, `void reset()`; `FakeTelemetryProvider` in the test sources | Implemented (A-10) |
 | `MedsimTelemetryProvider` | `telemetry` | Adapter of `PatientTelemetrySimulator`, built from a `ClinicalProfile` and a seed | Implemented (A-11) |
-| `SessionListener` | `session` | `onSample(TelemetrySample sample)`, `onStateChanged(SessionStateType state)`, `onTimeChanged(int elapsedSeconds, int remainingSeconds)`; the current exercise is read from the session. `onExerciseChanged` is added in Sprint 3 with whole protocols. The methods are `default` and empty, so a listener implements only what it needs (Interface Segregation: `SessionHistory` and the Protocols tab use only `onStateChanged`) | Proposed (Christian, D-11; `default` methods proposed by Filippo for C-17, C-18) |
-| `SessionStateType` | `session` | Enum `IDLE`, `RUNNING`, `PAUSED`, `SAFETY_PAUSED`, `COMPLETED`, `STOPPED`, used by listeners and UI | Proposed (Christian, D-11) |
+| `SessionListener` | `session` | `onSample(TelemetrySample sample)`, `onStateChanged(SessionStateType state)`, `onTimeChanged(int elapsedSeconds, int remainingSeconds)`; the current exercise is read from the session. `onExerciseChanged` is added in Sprint 3 with whole protocols. The methods are `default` and empty, so a listener implements only what it needs (`SessionHistory` and the Protocols tab use only `onStateChanged`); implementations always write `@Override` | Implemented (D-11, agreed by Christian and Filippo) |
+| `SessionStateType` | `session` | Enum `IDLE`, `RUNNING`, `PAUSED`, `SAFETY_PAUSED`, `COMPLETED`, `STOPPED` with a display name ("Safety-Paused"), used by listeners and UI | Implemented (D-11) |
+| `SessionService` | `session` | Created once in `MainApp`; creates every `ExerciseSession`, keeps the listeners registered at start-up (`addListener`) and attaches them, with a new `SafetyMonitor`, to each new session. The Start dialog and the Protocols tab receive the `SessionService`, not each other | Agreed (D-11); written by Filippo after D-12 |
 | `SessionState` | `session` | `start`, `pause`, `resume`, `confirmResume`, `stop`, `tick`, `safetyPause(List<SafetyCause>)`, `getType()`; a not allowed action throws `IllegalStateException` | Proposed (Christian D-16, Raffaele A-14) |
 | `ExerciseSession` | `session` | `start(Exercise resolvedExercise, ClinicalProfile profile)`, the actions above, `getCurrentExercise()`, `getSafetyCauses()`, `addListener`; implements `SafetyPauseHandler`; constant `TICK_SECONDS` | Proposed (Christian, D-12) |
 | `SafetyPauseHandler` | `session` | `void safetyPause(List<SafetyCause> causes)` | Proposed (Raffaele, A-12) |
@@ -270,7 +271,8 @@ interfaces) and then marked "Agreed".
 
 - Where the `CommandHistory` of each protocol is kept (C-13): proposed in `ProtocolService`
   (section 2).
-- **Permanent listeners of the sessions (C-17, C-18), to decide in D-11 (Christian, Filippo).** A new
+- **Permanent listeners of the sessions (C-17, C-18): decided in D-11 (Christian, Filippo), see
+  `SessionService` in the table above.** A new
   `ExerciseSession` is created at every Start, so `SessionHistory` and the Protocols tab cannot
   register on it beforehand, and the Start dialog must not know them (that would be the coupling
   that Observer avoids). Proposal: one `SessionService` created in `MainApp` (composition root)

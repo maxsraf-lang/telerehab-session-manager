@@ -26,6 +26,10 @@ public final class Exercise {
     public static final int MIN_SAFE_HR = 40;
     /** Highest accepted max safe heart rate in bpm (inclusive, D-01). */
     public static final int MAX_SAFE_HR = 220;
+    /**
+     * Seconds simulated for each repetition of a repetition-based exercise (decision D-06).
+     */
+    public static final int SECONDS_PER_REPETITION = 3;
 
     public static final String NAME_REQUIRED_MESSAGE = "Exercise name is required.";
     public static final String DISTRICT_REQUIRED_MESSAGE = "Anatomical district is required.";
@@ -123,6 +127,20 @@ public final class Exercise {
     /** @return the max safe heart rate in bpm, from {@value #MIN_SAFE_HR} to {@value #MAX_SAFE_HR} */
     public int getMaxSafeHeartRate() {
         return maxSafeHeartRate;
+    }
+
+    /**
+     * How long the exercise lasts when it is executed (D-06, agreed in D-11): the duration for a
+     * duration-based exercise, the repetitions &times; {@value #SECONDS_PER_REPETITION} s for a
+     * repetition-based one. Used by the session (D-12) and by the protocol total time (C-24), so
+     * the rule is written only here.
+     *
+     * @return the simulated duration in seconds, always greater than 0
+     */
+    public int getSimulatedDurationSeconds() {
+        return durationSeconds != null
+                ? durationSeconds
+                : targetRepetitions * SECONDS_PER_REPETITION;
     }
 
     /**
