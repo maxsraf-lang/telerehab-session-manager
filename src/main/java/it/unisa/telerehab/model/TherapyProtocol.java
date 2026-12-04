@@ -22,6 +22,7 @@ public final class TherapyProtocol {
     public static final String NAME_REQUIRED_MESSAGE = "Protocol name is required.";
     public static final String PROFILE_REQUIRED_MESSAGE = "Target patient profile is required.";
     public static final String INVALID_POSITION_MESSAGE = "No protocol item at position ";
+    public static final String ITEM_REQUIRED_MESSAGE = "Protocol item is required.";
 
     private final UUID id;
     private final String name;
@@ -95,18 +96,59 @@ public final class TherapyProtocol {
     }
 
     /**
-     * Removes the item at the given position (US-11). Only that occurrence is removed, even if
-     * the same exercise appears elsewhere; the catalog is never touched.
+     * Returns the item at the given position (query, no side effects).
+     * <p>
+     * The undoable removal (US-28) reads the item with this method before removing it, so that
+     * {@link #removeItem} can stay a pure command (Command Query Separation, C-12).
      *
      * @param position zero-based position, from 0 to {@code getItems().size() - 1}
-     * @return the removed item (kept so that the removal can be undone, US-28)
+     * @return the item at that position
+     * @throws IndexOutOfBoundsException if the position is out of range
+     */
+    public ProtocolItem getItem(int position) {
+        requireExistingPosition(position);
+        return items.get(position);
+    }
+
+    /**
+     * Removes the item at the given position (US-11). Only that occurrence is removed, even if
+     * the same exercise appears elsewhere; the catalog is never touched.
+     * <p>
+     * It returns nothing (Command Query Separation, C-12): the item is read first with
+     * {@link #getItem}.
+     *
+     * @param position zero-based position, from 0 to {@code getItems().size() - 1}
      * @throws IndexOutOfBoundsException if the position is out of range; the protocol is unchanged
      */
-    public ProtocolItem removeItem(int position) {
+    public void removeItem(int position) {
+        requireExistingPosition(position);
+        items.remove(position);
+    }
+
+    /**
+     * Puts an item back at the given position, shifting the following items (C-12). It is used to
+     * undo a removal (US-28): the same item object returns where it was.
+     *
+     * @param position zero-based position, from 0 to {@code getItems().size()} (the size appends)
+     * @param item     the item to insert, not null
+     * @throws IllegalArgumentException  if {@code item} is null
+     * @throws IndexOutOfBoundsException if the position is out of range; the protocol is unchanged
+     */
+    public void insertItem(int position, ProtocolItem item) {
+        if (item == null) {
+            throw new IllegalArgumentException(ITEM_REQUIRED_MESSAGE);
+        }
+        if (position < 0 || position > items.size()) {
+            throw new IndexOutOfBoundsException(INVALID_POSITION_MESSAGE + position);
+        }
+        items.add(position, item);
+    }
+
+    /** Shared check of the methods that need an existing item at {@code position}. */
+    private void requireExistingPosition(int position) {
         if (position < 0 || position >= items.size()) {
             throw new IndexOutOfBoundsException(INVALID_POSITION_MESSAGE + position);
         }
-        return items.remove(position);
     }
 
     @Override

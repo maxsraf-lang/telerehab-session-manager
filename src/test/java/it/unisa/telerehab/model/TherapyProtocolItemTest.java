@@ -89,10 +89,12 @@ class TherapyProtocolItemTest {
     }
 
     @Test
-    void removeReturnsTheRemovedItem() {
+    void removeRemovesExactlyTheItemReadAtThatPosition() {
         addAll(SQUAT, PLANK);
-        ProtocolItem second = protocol.getItems().get(1);
-        assertSame(second, protocol.removeItem(1));
+        ProtocolItem second = protocol.getItem(1);
+        protocol.removeItem(1);
+        assertEquals(List.of(SQUAT), protocol.getExerciseIds());
+        assertTrue(protocol.getItems().stream().noneMatch(item -> item == second));
     }
 
     @Test
