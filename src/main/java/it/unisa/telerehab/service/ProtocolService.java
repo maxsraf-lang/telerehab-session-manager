@@ -21,6 +21,8 @@ public class ProtocolService implements ExerciseUsageChecker {
     public static final String DUPLICATE_NAME_MESSAGE = "A protocol with this name already exists: ";
     public static final String PROTOCOL_ID_REQUIRED_MESSAGE = "Protocol id is required.";
     public static final String PROTOCOL_NOT_FOUND_MESSAGE = "No protocol with id ";
+    public static final String EXERCISES_REQUIRED_MESSAGE =
+            "At least one exercise is required to generate a protocol.";
 
     private final List<TherapyProtocol> protocols = new ArrayList<>();
 
@@ -33,13 +35,59 @@ public class ProtocolService implements ExerciseUsageChecker {
      * @throws IllegalArgumentException if the name is blank or already used, or the profile is null
      */
     public TherapyProtocol create(String name, ClinicalProfile targetProfile) {
+        TherapyProtocol protocol = newValidProtocol(name, targetProfile);
+        protocols.add(protocol);
+        return protocol;
+    }
+
+    /**
+     * Creates and stores a protocol that already contains the given exercises (US-44, C-19),
+     * used by "Generate protocol" in the catalog.
+     * <p>
+     * Name and profile follow exactly the rules of {@link #create} (same private method, D-03).
+     * The exercises are added in the given order: the caller passes the visible exercises in
+     * catalog order (D-16). The same id may appear more than once (D-04). The result is a normal
+     * protocol, so it can be edited and its changes undone like any other.
+     * <p>
+     * Everything is checked before the protocol is stored: if an argument is invalid, no
+     * protocol is created.
+     *
+     * @param name          protocol name, not blank and not already used (case-insensitive)
+     * @param targetProfile target patient profile, not null
+     * @param exerciseIds   ids of catalog exercises, in order; not null, not empty, no null id
+     * @return the created protocol
+     * @throws IllegalArgumentException if an argument is invalid; no protocol is stored
+     */
+    public TherapyProtocol createFromExercises(String name, ClinicalProfile targetProfile,
+                                               List<UUID> exerciseIds) {
+        if (exerciseIds == null || exerciseIds.isEmpty()) {
+            throw new IllegalArgumentException(EXERCISES_REQUIRED_MESSAGE);
+        }
+        // A loop and not contains(null): immutable lists (List.of) throw on contains(null).
+        for (UUID exerciseId : exerciseIds) {
+            if (exerciseId == null) {
+                throw new IllegalArgumentException(ExerciseItem.EXERCISE_ID_REQUIRED_MESSAGE);
+            }
+        }
+        TherapyProtocol protocol = newValidProtocol(name, targetProfile);
+        for (UUID exerciseId : exerciseIds) {
+            protocol.addExercise(exerciseId);
+        }
+        protocols.add(protocol);
+        return protocol;
+    }
+
+    /**
+     * Shared rules of {@link #create} and {@link #createFromExercises}: builds a protocol and
+     * checks that its name is not used yet. The protocol is not stored.
+     */
+    private TherapyProtocol newValidProtocol(String name, ClinicalProfile targetProfile) {
         // Built first: the model validates name and profile and trims the name,
         // so the duplicate check below compares normalised names.
         TherapyProtocol protocol = new TherapyProtocol(name, targetProfile);
         if (existsWithName(protocol.getName())) {
             throw new IllegalArgumentException(DUPLICATE_NAME_MESSAGE + protocol.getName());
         }
-        protocols.add(protocol);
         return protocol;
     }
 
