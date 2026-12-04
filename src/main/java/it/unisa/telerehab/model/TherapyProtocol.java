@@ -26,6 +26,10 @@ public final class TherapyProtocol {
     public static final String INVALID_POSITION_MESSAGE = "No protocol item at position ";
     public static final String ITEM_REQUIRED_MESSAGE = "Protocol item is required.";
     public static final String CATALOG_REQUIRED_MESSAGE = "Catalog lookup is required.";
+    public static final String OVERRIDES_REQUIRED_MESSAGE =
+            "Overrides are required (use ParameterOverrides.none()).";
+    public static final String NOT_A_SINGLE_EXERCISE_MESSAGE =
+            "Only a single exercise can have its own values, not the item at position ";
     public static final String FIRST_ITEM_CANNOT_MOVE_UP_MESSAGE =
             "The first exercise cannot be moved up.";
     public static final String LAST_ITEM_CANNOT_MOVE_DOWN_MESSAGE =
@@ -223,6 +227,49 @@ public final class TherapyProtocol {
             throw new IllegalArgumentException(LAST_ITEM_CANNOT_MOVE_DOWN_MESSAGE);
         }
         Collections.swap(items, position, position + 1);
+    }
+
+    /**
+     * Returns the values that this protocol changes for the exercise at {@code position}
+     * (US-27, C-26). Query: the protocol is not changed.
+     *
+     * @param position zero-based position of a single exercise
+     * @return its overrides, {@link ParameterOverrides#none()} if it follows the catalog
+     * @throws IndexOutOfBoundsException if there is no item at the position
+     * @throws IllegalArgumentException  if the item is not a single exercise
+     */
+    public ParameterOverrides getOverrides(int position) {
+        return exerciseItemAt(position).getOverrides();
+    }
+
+    /**
+     * Changes the values of the exercise at {@code position} only in this protocol (US-27, C-26);
+     * the catalog exercise and the other protocols are not touched (D-05). The item is replaced
+     * by a new one for the same exercise ({@link ExerciseItem} is immutable).
+     *
+     * @param position  zero-based position of a single exercise
+     * @param overrides the values to use, {@link ParameterOverrides#none()} to follow the catalog
+     * @throws IllegalArgumentException  if {@code overrides} is null or the item is not a single
+     *                                   exercise
+     * @throws IndexOutOfBoundsException if there is no item at the position; in every error case
+     *                                   the protocol is unchanged
+     */
+    public void setOverrides(int position, ParameterOverrides overrides) {
+        if (overrides == null) {
+            throw new IllegalArgumentException(OVERRIDES_REQUIRED_MESSAGE);
+        }
+        ExerciseItem current = exerciseItemAt(position);
+        items.set(position, current.withOverrides(overrides));
+    }
+
+    /** The single exercise at {@code position}: only a leaf of the Composite has overrides. */
+    private ExerciseItem exerciseItemAt(int position) {
+        requireExistingPosition(position);
+        ProtocolItem item = items.get(position);
+        if (!(item instanceof ExerciseItem)) {
+            throw new IllegalArgumentException(NOT_A_SINGLE_EXERCISE_MESSAGE + position);
+        }
+        return (ExerciseItem) item;
     }
 
     /** Shared check of the methods that need an existing item at {@code position}. */

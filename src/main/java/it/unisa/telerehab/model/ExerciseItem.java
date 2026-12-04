@@ -117,10 +117,15 @@ public final class ExerciseItem implements ProtocolItem {
      */
     @Override
     public int getSimulatedDurationSeconds(Function<UUID, Optional<Exercise>> catalog) {
-        return catalog.apply(exerciseId)
-                .map(this::resolve)
-                .map(Exercise::getSimulatedDurationSeconds)
-                .orElse(0);
+        return getEffectiveExercises(catalog).stream()
+                .mapToInt(Exercise::getSimulatedDurationSeconds)
+                .sum();
+    }
+
+    /** {@inheritDoc} A leaf has at most one exercise: its own, resolved with the overrides. */
+    @Override
+    public List<Exercise> getEffectiveExercises(Function<UUID, Optional<Exercise>> catalog) {
+        return catalog.apply(exerciseId).map(this::resolve).map(List::of).orElse(List.of());
     }
 
     // equals/hashCode are intentionally NOT overridden: the same exercise can appear twice in a

@@ -31,4 +31,13 @@ public interface ProtocolItem {
      * @return the simulated duration in seconds, 0 if the exercise is not in the catalog
      */
     int getSimulatedDurationSeconds(Function<UUID, Optional<Exercise>> catalog);
+
+    /**
+     * Returns the exercises to show and to execute (US-27, C-27): the catalog exercises with the
+     * values changed in this protocol, in execution order.
+     *
+     * @param catalog finds a catalog exercise by id (for example {@code ExerciseCatalog::findById})
+     * @return the effective exercises; an exercise missing from the catalog is left out
+     */
+    List<Exercise> getEffectiveExercises(Function<UUID, Optional<Exercise>> catalog);
 }

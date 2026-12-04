@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 
 import it.unisa.telerehab.command.AddExerciseCommand;
 import it.unisa.telerehab.command.CommandHistory;
+import it.unisa.telerehab.command.EditItemParametersCommand;
 import it.unisa.telerehab.command.ExerciseNames;
 import it.unisa.telerehab.command.MoveDownCommand;
 import it.unisa.telerehab.command.MoveUpCommand;
@@ -16,6 +17,8 @@ import it.unisa.telerehab.command.ProtocolCommand;
 import it.unisa.telerehab.command.RemoveItemCommand;
 import it.unisa.telerehab.model.ClinicalTag;
 import it.unisa.telerehab.model.Exercise;
+import it.unisa.telerehab.model.ExerciseItem;
+import it.unisa.telerehab.model.ParameterOverrides;
 import it.unisa.telerehab.model.ProtocolItem;
 import it.unisa.telerehab.model.TherapyProtocol;
 import it.unisa.telerehab.service.ExerciseCatalog;
@@ -25,11 +28,15 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceDialog;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -49,7 +56,8 @@ import javafx.stage.Stage;
  * model and the service, which are covered by unit tests.
  * <p>
  * Covers US-06..US-11 (Sprint 1) and, in Sprint 2, C-13 (Undo), C-14 (Redo), C-15 and C-16
- * (arrows), C-20 (layout), C-21 (+ Add from catalog), C-22 (Last change), C-24 (total time).
+ * (arrows), C-20 (layout), C-21 (+ Add from catalog), C-22 (Last change), C-24 (total time),
+ * C-27 (Edit: values changed only in this protocol).
  */
 public class ProtocolsController {
 
@@ -79,6 +87,19 @@ public class ProtocolsController {
     static final String MOVE_UP_TEXT = "▲";
     static final String MOVE_DOWN_TEXT = "▼";
     static final String REMOVE_TEXT = "Remove";
+    static final String EDIT_TEXT = "Edit";
+
+    /** C-27 (US-27): dialog that changes the values of one exercise only in this protocol. */
+    static final String EDIT_WINDOW_TITLE = "Edit in this protocol";
+    static final String EDIT_HEADER_FORMAT =
+            "%s: the new values apply only to this protocol, the catalog does not change.";
+    static final String REPETITIONS_FIELD = "Repetitions";
+    static final String DURATION_FIELD = "Duration (seconds)";
+    static final String INTENSITY_FIELD = "Intensity (0-10)";
+    static final String USE_CATALOG_TEXT = "Use catalog values";
+    static final String NOT_A_NUMBER_MESSAGE = "Enter whole numbers.";
+    static final String EDITED_MARK = "changed in this protocol";
+    static final int FORM_GAP = 8;
 
     static final String ADD_WINDOW_TITLE = "Add from catalog";
     static final String ADD_HEADER = "Choose the exercise to add at the end of the protocol.";
@@ -245,6 +266,74 @@ public class ProtocolsController {
         showProtocol();
     }
 
+    /**
+     * C-27 (US-27): asks the new duration or repetitions and intensity of the exercise at
+     * {@code index} and applies them through {@link EditItemParametersCommand}, so the change is
+     * undoable. Values equal to the catalog are not stored: they keep following the catalog.
+     */
+    private void editRow(int index) {
+        TherapyProtocol protocol = selectedProtocol();
+        if (protocol == null || !(protocol.getItem(index) instanceof ExerciseItem)) {
+            return; // only a single exercise has its own values
+        }
+        ExerciseItem item = (ExerciseItem) protocol.getItem(index);
+        Optional<Exercise> found = catalog.findById(item.getExerciseId());
+        if (found.isEmpty()) {
+            return; // D-02: not reachable, a used exercise cannot be deleted
+        }
+        Exercise inCatalog = found.get();
+        Exercise effective = item.resolve(inCatalog);
+        boolean byDuration = inCatalog.getDurationSeconds() != null;
+
+        TextField amount = new TextField(String.valueOf(byDuration
+                ? effective.getDurationSeconds() : effective.getTargetRepetitions()));
+        TextField intensity = new TextField(String.valueOf(effective.getIntensity()));
+        GridPane form = new GridPane();
+        form.setHgap(FORM_GAP);
+        form.setVgap(FORM_GAP);
+        form.addRow(0, new Label(byDuration ? DURATION_FIELD : REPETITIONS_FIELD), amount);
+        form.addRow(1, new Label(INTENSITY_FIELD), intensity);
+
+        ButtonType useCatalog = new ButtonType(USE_CATALOG_TEXT, ButtonBar.ButtonData.LEFT);
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.initOwner(protocolList.getScene().getWindow());
+        dialog.setTitle(EDIT_WINDOW_TITLE);
+        dialog.setHeaderText(String.format(EDIT_HEADER_FORMAT, inCatalog.getName()));
+        dialog.getDialogPane().getButtonTypes()
+                .addAll(useCatalog, ButtonType.CANCEL, ButtonType.OK);
+        dialog.getDialogPane().setContent(form);
+
+        Optional<ButtonType> choice = dialog.showAndWait();
+        if (choice.isEmpty() || choice.get() == ButtonType.CANCEL) {
+            return;
+        }
+        if (choice.get() == useCatalog) {
+            run(new EditItemParametersCommand(protocol, index, ParameterOverrides.none()));
+            return;
+        }
+        ParameterOverrides overrides;
+        try {
+            int newAmount = Integer.parseInt(amount.getText().trim());
+            int newIntensity = Integer.parseInt(intensity.getText().trim());
+            Integer catalogAmount = byDuration
+                    ? inCatalog.getDurationSeconds() : inCatalog.getTargetRepetitions();
+            Integer changedAmount = newAmount == catalogAmount ? null : newAmount;
+            Integer changedIntensity =
+                    newIntensity == inCatalog.getIntensity() ? null : newIntensity;
+            // Same validation as exercise creation (US-27): ParameterOverrides uses its constants.
+            overrides = byDuration
+                    ? ParameterOverrides.of(changedAmount, null, changedIntensity)
+                    : ParameterOverrides.of(null, changedAmount, changedIntensity);
+        } catch (NumberFormatException e) {
+            showMessage(Alert.AlertType.WARNING, CHANGE_REJECTED_TITLE, NOT_A_NUMBER_MESSAGE);
+            return;
+        } catch (IllegalArgumentException e) {
+            showMessage(Alert.AlertType.WARNING, CHANGE_REJECTED_TITLE, e.getMessage());
+            return;
+        }
+        run(new EditItemParametersCommand(protocol, index, overrides));
+    }
+
     // ===================== Display =====================
 
     private void refreshProtocols() {
@@ -322,11 +411,15 @@ public class ProtocolsController {
 
     /** "15 reps · intensity 4" or "03:00 · intensity 5", from the catalog exercise. */
     private String detailOf(ProtocolItem item) {
-        return item.getExerciseIds().stream()
-                .map(catalog::findById)
-                .flatMap(Optional::stream)
+        // C-27: the effective values (catalog + values changed in this protocol, US-27).
+        String doses = item.getEffectiveExercises(catalog::findById).stream()
                 .map(ProtocolsController::dose)
                 .collect(Collectors.joining(NAMES_SEPARATOR));
+        return isEdited(item) ? doses + DETAIL_SEPARATOR + EDITED_MARK : doses;
+    }
+
+    private static boolean isEdited(ProtocolItem item) {
+        return item instanceof ExerciseItem && !((ExerciseItem) item).getOverrides().isNone();
     }
 
     static String dose(Exercise exercise) {
@@ -399,6 +492,7 @@ public class ProtocolsController {
         private final HBox tags = new HBox(TagLabels.CHIP_SPACING);
         private final Button up = new Button(MOVE_UP_TEXT);
         private final Button down = new Button(MOVE_DOWN_TEXT);
+        private final Button edit = new Button(EDIT_TEXT);
         private final Button remove = new Button(REMOVE_TEXT);
         private final HBox row;
 
@@ -410,7 +504,9 @@ public class ProtocolsController {
             up.setOnAction(e -> run(new MoveUpCommand(selectedProtocol(), getIndex())));
             down.setOnAction(e -> run(new MoveDownCommand(selectedProtocol(), getIndex())));
             remove.setOnAction(e -> run(new RemoveItemCommand(selectedProtocol(), getIndex())));
-            row = new HBox(12, position, new VBox(2, name, detail, tags), spacer(), up, down, remove);
+            edit.setOnAction(e -> editRow(getIndex()));
+            row = new HBox(12, position, new VBox(2, name, detail, tags), spacer(),
+                    edit, up, down, remove);
             row.setAlignment(Pos.CENTER_LEFT);
         }
 
