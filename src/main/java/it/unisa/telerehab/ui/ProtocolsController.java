@@ -49,7 +49,7 @@ import javafx.stage.Stage;
  * model and the service, which are covered by unit tests.
  * <p>
  * Covers US-06..US-11 (Sprint 1) and, in Sprint 2, C-13 (Undo), C-14 (Redo), C-15 and C-16
- * (arrows), C-20 (layout), C-21 (+ Add from catalog), C-22 (Last change).
+ * (arrows), C-20 (layout), C-21 (+ Add from catalog), C-22 (Last change), C-24 (total time).
  */
 public class ProtocolsController {
 
@@ -274,8 +274,11 @@ public class ProtocolsController {
         }
         CommandHistory history = historyOf(protocol);
         titleLabel.setText(protocol.getName());
-        // C-24 will add "· about N min" when the duration rule of D-12 is on develop.
-        subtitleLabel.setText(TARGET_PROFILE_PREFIX + protocol.getTargetProfile().name());
+        // C-24: "Target profile CARDIAC_REHAB · about 18 min", from the effective exercises.
+        String duration = DurationText.aboutMinutes(
+                protocol.getSimulatedDurationSeconds(catalog::findById));
+        subtitleLabel.setText(TARGET_PROFILE_PREFIX + protocol.getTargetProfile().name()
+                + (duration.isEmpty() ? EMPTY : DETAIL_SEPARATOR + duration));
         itemList.setPlaceholder(placeholder(EMPTY_PROTOCOL_MESSAGE));
         itemList.getItems().setAll(protocol.getItems());
         itemList.refresh(); // positions changed: the arrows of every row must be recomputed

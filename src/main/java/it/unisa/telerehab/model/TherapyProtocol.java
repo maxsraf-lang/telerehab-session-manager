@@ -5,7 +5,9 @@ import edu.unisa.medsim.ClinicalProfile;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * A therapy protocol: a named, ordered sequence of {@link ProtocolItem}s prescribed for a target
@@ -23,6 +25,7 @@ public final class TherapyProtocol {
     public static final String PROFILE_REQUIRED_MESSAGE = "Target patient profile is required.";
     public static final String INVALID_POSITION_MESSAGE = "No protocol item at position ";
     public static final String ITEM_REQUIRED_MESSAGE = "Protocol item is required.";
+    public static final String CATALOG_REQUIRED_MESSAGE = "Catalog lookup is required.";
     public static final String FIRST_ITEM_CANNOT_MOVE_UP_MESSAGE =
             "The first exercise cannot be moved up.";
     public static final String LAST_ITEM_CANNOT_MOVE_DOWN_MESSAGE =
@@ -86,6 +89,26 @@ public final class TherapyProtocol {
             ids.addAll(item.getExerciseIds());
         }
         return Collections.unmodifiableList(ids);
+    }
+
+    /**
+     * Total time of the protocol when it is executed (C-24, "about 18 min" in the Protocols tab):
+     * the sum of the simulated durations of its items. Each item computes its own part
+     * (Composite), so a future Therapy Module is counted without changing this method.
+     *
+     * @param catalog finds a catalog exercise by id (for example {@code ExerciseCatalog::findById})
+     * @return the total in seconds, 0 for an empty protocol
+     * @throws IllegalArgumentException if {@code catalog} is null
+     */
+    public int getSimulatedDurationSeconds(Function<UUID, Optional<Exercise>> catalog) {
+        if (catalog == null) {
+            throw new IllegalArgumentException(CATALOG_REQUIRED_MESSAGE);
+        }
+        int total = 0;
+        for (ProtocolItem item : items) {
+            total += item.getSimulatedDurationSeconds(catalog);
+        }
+        return total;
     }
 
     /**
