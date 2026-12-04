@@ -176,8 +176,8 @@ stateDiagram-v2
   US-25). Resume in Safety-Paused asks for confirmation and calls `confirmResume()` (US-26).
 - **Layering.** `SafetyMonitor` is in `session`, not in `telemetry`: it listens to the session,
   and `telemetry` (layer 4) must not depend on `session` (layer 2).
-- **Session history.** `SessionHistory` (package `service`) is a `SessionListener` registered on
-  the session: on `onStateChanged(COMPLETED)` or `onStateChanged(STOPPED)` it adds a `SessionRecord`
+- **Session history.** `SessionHistory` (package `service`) is a `SessionListener` registered once
+  on the `SessionService`, which attaches it to every new session (open points, section 4): on `onStateChanged(COMPLETED)` or `onStateChanged(STOPPED)` it adds a `SessionRecord`
   to an in-memory list (D-17, task C-18). The session does not know the history (Observer). Stopped
   sessions are excluded from the dashboard (D-09).
 
@@ -197,7 +197,8 @@ change" line of the Protocols tab.
   application logic, not view state: the controller stays without business logic (MVC), the
   history survives a reload of the view, and the constructor of `ProtocolsController` does not
   change (D-21).
-- **Disabled during a session (C-17, D-13).** The Protocols tab is a `SessionListener`: on
+- **Disabled during a session (C-17, D-13).** The Protocols tab is a `SessionListener`, registered
+  once on the `SessionService` (see the open points in section 4): on
   `onStateChanged` it disables Undo and Redo while the state is Running, Paused or Safety-Paused,
   so a protocol never changes while it is executed (proposed, to confirm with Christian in D-11).
 
@@ -268,8 +269,16 @@ interfaces) and then marked "Agreed".
 **Open points of Sprint 2.**
 
 - Where the `CommandHistory` of each protocol is kept (C-13): proposed in `ProtocolService`
-  (section 2). How the Protocols tab learns that a session is running (C-17, D-13): proposed as a
-  `SessionListener` with `default` methods. Both to confirm with Christian (D-11).
+  (section 2).
+- **Permanent listeners of the sessions (C-17, C-18), to decide in D-11 (Christian, Filippo).** A new
+  `ExerciseSession` is created at every Start, so `SessionHistory` and the Protocols tab cannot
+  register on it beforehand, and the Start dialog must not know them (that would be the coupling
+  that Observer avoids). Proposal: one `SessionService` created in `MainApp` (composition root)
+  creates every session, keeps the listeners registered at start-up (`addListener`) and attaches
+  them, with a new `SafetyMonitor`, to each new session. The Start dialog and the Protocols tab
+  receive the `SessionService`, not each other. Rejected alternative: one `ExerciseSession`
+  reused for every run, which would need a reset from Completed or Stopped back to Idle and would
+  mix the life of many runs in one object (Single Responsibility).
 - The seed of `MedsimTelemetryProvider` created by `MainApp`: a fixed constant, so a session can
   be repeated in a demo.
 
