@@ -18,9 +18,12 @@ public record SafetyCause(Type type, double value, double limit) {
     static final String TYPE_REQUIRED_MESSAGE = "The type of a safety cause is required.";
 
     /** Kind of limit that was exceeded. */
+        /** Kind of limit that was exceeded. */
     public enum Type {
         /** Heart rate above the max safe heart rate of the current exercise (A-12). */
-        HEART_RATE
+        HEART_RATE,
+        /** Pain score above {@code SafetyMonitor.PAIN_CRITICAL_LIMIT} (A-13). */
+        PAIN
     }
 
     /**

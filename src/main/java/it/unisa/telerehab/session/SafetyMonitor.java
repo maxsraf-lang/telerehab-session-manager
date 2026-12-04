@@ -20,6 +20,10 @@ import it.unisa.telerehab.model.Exercise;
  * exercise (A-12). The current exercise is read on every sample, so the limit follows the
  * exercise when whole protocols run (Sprint 3).
  * <p>
+ * Pain: a cause when the pain score is strictly greater than {@link #PAIN_CRITICAL_LIMIT} (A-13).
+ * Heart rate and pain exceeded in the same sample give one call with both causes, heart rate
+ * first.
+ * <p>
  * The monitor keeps no state: it reports a cause on every sample that exceeds a limit, and the
  * session state decides whether to act on it (only Running accepts {@code safetyPause}).
  * One monitor per session, created by {@code SessionService}.
@@ -29,6 +33,9 @@ public final class SafetyMonitor implements SessionListener {
     static final String HANDLER_REQUIRED_MESSAGE = "A safety pause handler is required.";
     static final String CURRENT_EXERCISE_REQUIRED_MESSAGE =
             "The supplier of the current exercise is required.";
+
+    /** Pain above this score asks for a safety pause (US-25, D-12). */
+    public static final int PAIN_CRITICAL_LIMIT = 7;
 
     private final SafetyPauseHandler handler;
     private final Supplier<Exercise> currentExercise;
@@ -64,6 +71,11 @@ public final class SafetyMonitor implements SessionListener {
         double heartRate = sample.getHeartRateBpm();
         if (heartRate > maxSafeHeartRate) {
             causes.add(new SafetyCause(SafetyCause.Type.HEART_RATE, heartRate, maxSafeHeartRate));
+        }
+
+        int pain = sample.getPainScore();
+        if (pain > PAIN_CRITICAL_LIMIT) {
+            causes.add(new SafetyCause(SafetyCause.Type.PAIN, pain, PAIN_CRITICAL_LIMIT));
         }
 
         return causes;

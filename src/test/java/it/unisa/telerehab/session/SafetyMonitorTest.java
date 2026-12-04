@@ -13,9 +13,12 @@ import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.telemetry.FakeTelemetryProvider;
 
 /**
- * Heart rate check of the SafetyMonitor (A-12, US-24, D-12): a cause only when HR is strictly
- * greater than the max safe heart rate of the current exercise, tested at limit - 1, limit and
- * limit + 1.
+ * Safety checks of the SafetyMonitor (US-24, US-25, D-12).
+ * <p>
+ * Heart rate (A-12): a cause only when HR is strictly greater than the max safe heart rate of the
+ * current exercise, tested at limit - 1, limit and limit + 1.
+ * Pain (A-13): a cause only when the pain score is strictly greater than PAIN_CRITICAL_LIMIT (7),
+ * tested at 7 and 8; both limits exceeded in one sample give one call with both causes.
  */
 class SafetyMonitorTest {
 
@@ -27,6 +30,8 @@ class SafetyMonitorTest {
 
     private Exercise current = exerciseWithMaxSafeHeartRate(LIMIT);
     private final SafetyMonitor monitor = new SafetyMonitor(handler, () -> current);
+
+    // ---------- Heart rate (A-12) ----------
 
     @Test
     void heartRateOneBelowTheLimitIsSafe() {
@@ -73,6 +78,38 @@ class SafetyMonitorTest {
 
         assertEquals(2, pauses.size(), "the monitor keeps no state; the session state decides");
     }
+
+    // ---------- Pain (A-13) ----------
+
+    @Test
+    void painAtTheCriticalLimitIsSafe() {
+        monitor.onSample(FakeTelemetryProvider.sample(70, SafetyMonitor.PAIN_CRITICAL_LIMIT));
+
+        assertTrue(pauses.isEmpty(), "D-12: pain 7 is safe (strictly greater)");
+    }
+
+    @Test
+    void painOneAboveTheCriticalLimitAsksForASafetyPause() {
+        monitor.onSample(FakeTelemetryProvider.sample(70, SafetyMonitor.PAIN_CRITICAL_LIMIT + 1));
+
+        assertEquals(List.of(List.of(new SafetyCause(SafetyCause.Type.PAIN,
+                SafetyMonitor.PAIN_CRITICAL_LIMIT + 1, SafetyMonitor.PAIN_CRITICAL_LIMIT))), pauses);
+    }
+
+    @Test
+    void heartRateAndPainTogetherGiveOneCallWithBothCauses() {
+        monitor.onSample(FakeTelemetryProvider.sample(LIMIT + 1,
+                SafetyMonitor.PAIN_CRITICAL_LIMIT + 1));
+
+        assertEquals(1, pauses.size(), "US-25: one alert, not two");
+        assertEquals(List.of(
+                new SafetyCause(SafetyCause.Type.HEART_RATE, LIMIT + 1, LIMIT),
+                new SafetyCause(SafetyCause.Type.PAIN,
+                        SafetyMonitor.PAIN_CRITICAL_LIMIT + 1, SafetyMonitor.PAIN_CRITICAL_LIMIT)),
+                pauses.get(0), "heart rate first, then pain");
+    }
+
+    // ---------- Constructor ----------
 
     @Test
     void aNullHandlerIsRejected() {
