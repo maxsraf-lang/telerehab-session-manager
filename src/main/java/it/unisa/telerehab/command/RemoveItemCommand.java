@@ -14,6 +14,8 @@ import it.unisa.telerehab.model.TherapyProtocol;
 public final class RemoveItemCommand implements ProtocolCommand {
 
     public static final String PROTOCOL_REQUIRED_MESSAGE = "Protocol is required.";
+    /** Description for the "Last change" line (C-22): name, position from 1. */
+    public static final String DESCRIPTION_FORMAT = "removed %s at position %d";
 
     private final TherapyProtocol protocol;
     private final int position;
@@ -49,5 +51,10 @@ public final class RemoveItemCommand implements ProtocolCommand {
     @Override
     public void undo() {
         protocol.insertItem(position, removedItem);
+    }
+
+    @Override
+    public String describe(ExerciseNames names) {
+        return String.format(DESCRIPTION_FORMAT, ItemNames.of(removedItem, names), position + 1);
     }
 }

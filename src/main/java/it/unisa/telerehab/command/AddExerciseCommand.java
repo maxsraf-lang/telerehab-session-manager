@@ -14,6 +14,8 @@ public final class AddExerciseCommand implements ProtocolCommand {
 
     public static final String PROTOCOL_REQUIRED_MESSAGE = "Protocol is required.";
     public static final String EXERCISE_ID_REQUIRED_MESSAGE = "Exercise id is required.";
+    /** Description for the "Last change" line (C-22): name, position from 1. */
+    public static final String DESCRIPTION_FORMAT = "added %s at position %d";
 
     private final TherapyProtocol protocol;
     private final UUID exerciseId;
@@ -47,5 +49,10 @@ public final class AddExerciseCommand implements ProtocolCommand {
     @Override
     public void undo() {
         protocol.removeItem(addedPosition);
+    }
+
+    @Override
+    public String describe(ExerciseNames names) {
+        return String.format(DESCRIPTION_FORMAT, names.nameOf(exerciseId), addedPosition + 1);
     }
 }

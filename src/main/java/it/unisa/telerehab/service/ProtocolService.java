@@ -1,12 +1,15 @@
 package it.unisa.telerehab.service;
 
 import edu.unisa.medsim.ClinicalProfile;
+import it.unisa.telerehab.command.CommandHistory;
 import it.unisa.telerehab.model.ExerciseItem;
 import it.unisa.telerehab.model.TherapyProtocol;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -25,6 +28,8 @@ public class ProtocolService implements ExerciseUsageChecker {
             "At least one exercise is required to generate a protocol.";
 
     private final List<TherapyProtocol> protocols = new ArrayList<>();
+    /** One undo/redo history per protocol, keyed by the protocol id (D-13, D-27, C-13). */
+    private final Map<UUID, CommandHistory> histories = new HashMap<>();
 
     /**
      * Creates and stores a new empty protocol.
@@ -115,6 +120,30 @@ public class ProtocolService implements ExerciseUsageChecker {
         if (!removed) {
             throw new IllegalArgumentException(PROTOCOL_NOT_FOUND_MESSAGE + protocolId);
         }
+        // The history of a deleted protocol has nothing left to undo.
+        histories.remove(protocolId);
+    }
+
+    /**
+     * Returns the undo/redo history of a protocol (US-28, C-13): one history per protocol, so
+     * undoing in one protocol never changes another one (D-13).
+     * <p>
+     * The history is created at the first request and kept here, in the application layer, and
+     * not in the view: it is application logic (MVC), it survives a reload of the Protocols tab,
+     * and it is removed when the protocol is deleted.
+     *
+     * @param protocolId id of an existing protocol, not null
+     * @return the history of that protocol, always the same object for the same protocol
+     * @throws IllegalArgumentException if the id is null or no protocol has this id
+     */
+    public CommandHistory historyOf(UUID protocolId) {
+        if (protocolId == null) {
+            throw new IllegalArgumentException(PROTOCOL_ID_REQUIRED_MESSAGE);
+        }
+        if (protocols.stream().noneMatch(p -> p.getId().equals(protocolId))) {
+            throw new IllegalArgumentException(PROTOCOL_NOT_FOUND_MESSAGE + protocolId);
+        }
+        return histories.computeIfAbsent(protocolId, id -> new CommandHistory());
     }
 
     /**

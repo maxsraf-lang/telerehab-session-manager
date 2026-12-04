@@ -1,5 +1,6 @@
 package it.unisa.telerehab.command;
 
+import it.unisa.telerehab.model.ProtocolItem;
 import it.unisa.telerehab.model.TherapyProtocol;
 
 /**
@@ -12,9 +13,13 @@ import it.unisa.telerehab.model.TherapyProtocol;
 public final class MoveUpCommand implements ProtocolCommand {
 
     public static final String PROTOCOL_REQUIRED_MESSAGE = "Protocol is required.";
+    /** Description for the "Last change" line (C-22): name, new position from 1. */
+    public static final String DESCRIPTION_FORMAT = "moved %s up to position %d";
 
     private final TherapyProtocol protocol;
     private final int position;
+    /** The moved item, read after a successful move, for {@link #describe}. */
+    private ProtocolItem movedItem;
 
     /**
      * @param protocol the protocol to change, not null
@@ -36,11 +41,17 @@ public final class MoveUpCommand implements ProtocolCommand {
     @Override
     public void execute() {
         protocol.moveUp(position);
+        movedItem = protocol.getItem(position - 1);
     }
 
     /** Moves the item back down to its original position. */
     @Override
     public void undo() {
         protocol.moveDown(position - 1);
+    }
+
+    @Override
+    public String describe(ExerciseNames names) {
+        return String.format(DESCRIPTION_FORMAT, ItemNames.of(movedItem, names), position);
     }
 }

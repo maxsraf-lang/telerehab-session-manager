@@ -2,6 +2,7 @@ package it.unisa.telerehab.command;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Optional;
 
 /**
  * Undo and redo history of one therapy protocol (Command pattern, US-28, US-29, D-13, D-27).
@@ -19,6 +20,7 @@ public final class CommandHistory {
     public static final String COMMAND_REQUIRED_MESSAGE = "Command is required.";
     public static final String NOTHING_TO_UNDO_MESSAGE = "There is nothing to undo.";
     public static final String NOTHING_TO_REDO_MESSAGE = "There is nothing to redo.";
+    public static final String NAMES_REQUIRED_MESSAGE = "Exercise names are required.";
 
     private final Deque<ProtocolCommand> undoStack = new ArrayDeque<>();
     private final Deque<ProtocolCommand> redoStack = new ArrayDeque<>();
@@ -74,6 +76,22 @@ public final class CommandHistory {
         last.execute();
         redoStack.pop();
         undoStack.push(last);
+    }
+
+    /**
+     * Describes the last change that can be undone, for the "Last change" line of the Protocols
+     * tab (C-22). It is a query: the history is not changed.
+     *
+     * @param names gives the exercise names, not null
+     * @return the description of the command on top of the undo stack, or empty if there is
+     *         nothing to undo
+     * @throws IllegalArgumentException if {@code names} is null
+     */
+    public Optional<String> describeLastChange(ExerciseNames names) {
+        if (names == null) {
+            throw new IllegalArgumentException(NAMES_REQUIRED_MESSAGE);
+        }
+        return canUndo() ? Optional.of(undoStack.peek().describe(names)) : Optional.empty();
     }
 
     /** @return {@code true} if at least one command can be undone */

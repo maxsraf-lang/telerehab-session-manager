@@ -36,6 +36,11 @@ class CommandHistoryTest {
         public void undo() {
             log.add("undo " + name);
         }
+
+        @Override
+        public String describe(ExerciseNames names) {
+            return name;
+        }
     }
 
     /** Fake command whose change is rejected, as a move of the first item up. */
@@ -48,6 +53,11 @@ class CommandHistoryTest {
         @Override
         public void undo() {
             throw new AssertionError("a rejected command is never undone");
+        }
+
+        @Override
+        public String describe(ExerciseNames names) {
+            throw new AssertionError("a rejected command is never described");
         }
     }
 

@@ -20,4 +20,14 @@ public interface ProtocolCommand {
 
     /** Restores the protocol as it was before {@link #execute()}. */
     void undo();
+
+    /**
+     * Describes the change for the "Last change" line of the Protocols tab (C-22), for example
+     * "removed Heel raises at position 5". Positions are shown from 1, as in the list.
+     * Called only after {@link #execute()}.
+     *
+     * @param names gives the exercise names, not null
+     * @return a short description, never null
+     */
+    String describe(ExerciseNames names);
 }
