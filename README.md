@@ -61,3 +61,14 @@ docs/             architecture, backlog links, sprint reports, presentations
 - daily work goes to `develop` through Pull Requests reviewed by another member
 - one branch per story or task: `feature/US-12-profile-strategy`
 - commit messages start with the story id: `US-12: introduce ClinicalProfile interface`
+
+### Pre-push hook
+
+Run once after cloning:
+
+```
+git config core.hooksPath .githooks
+```
+
+Every `git push` then runs `mvn test` first and stops the push if a test fails.
+GitHub Actions (CI) runs `mvn clean test` again on every push to `develop` and `main`.

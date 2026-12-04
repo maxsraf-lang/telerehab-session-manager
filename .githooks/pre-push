@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs the tests before every push (Sprint 1 retrospective action, D-30).
+# Install once after cloning: git config core.hooksPath .githooks
+
+echo "pre-push: running mvn test..."
+if ! mvn -q test; then
+  echo "pre-push: tests failed, push aborted."
+  exit 1
+fi
+echo "pre-push: tests green, pushing."
