@@ -1,6 +1,9 @@
 package it.unisa.telerehab.model;
 
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -10,7 +13,8 @@ import java.util.UUID;
  * {@code Exercise.builder()...build()} and edited with {@code toBuilder()...build()}, which keeps
  * the same {@link #getId() id}. Every validation rule lives in {@link Builder#build()}.
  * Exactly one of {@link #getDurationSeconds()} and {@link #getTargetRepetitions()} is set,
- * the other is {@code null}. Two exercises are equal when they have the same id.
+ * the other is {@code null}. An exercise can have several {@link ClinicalTag clinical tags},
+ * each at most once (US-37). Two exercises are equal when they have the same id.
  */
 public final class Exercise {
 
@@ -36,6 +40,9 @@ public final class Exercise {
             "Intensity must be between " + MIN_INTENSITY + " and " + MAX_INTENSITY + ".";
     public static final String HEART_RATE_RANGE_MESSAGE =
             "Max safe heart rate must be between " + MIN_SAFE_HR + " and " + MAX_SAFE_HR + " bpm.";
+    public static final String TAGS_REQUIRED_MESSAGE =
+            "Tags must not be null: use an empty set for an exercise without tags.";
+    public static final String TAG_REQUIRED_MESSAGE = "A clinical tag must not be null.";
 
     private final UUID id;
     private final String name;
@@ -44,6 +51,7 @@ public final class Exercise {
     private final Integer targetRepetitions;
     private final int intensity;
     private final int maxSafeHeartRate;
+    private final Set<ClinicalTag> tags;
 
     private Exercise(Builder b) {
         this.id = b.id;
@@ -53,6 +61,7 @@ public final class Exercise {
         this.targetRepetitions = b.targetRepetitions;
         this.intensity = b.intensity;
         this.maxSafeHeartRate = b.maxSafeHeartRate;
+        this.tags = Collections.unmodifiableSet(copyOf(b.tags));
     }
 
     /**
@@ -77,6 +86,7 @@ public final class Exercise {
         b.targetRepetitions = this.targetRepetitions;
         b.intensity = this.intensity;
         b.maxSafeHeartRate = this.maxSafeHeartRate;
+        b.tags = this.tags;
         return b;
     }
 
@@ -115,6 +125,15 @@ public final class Exercise {
         return maxSafeHeartRate;
     }
 
+    /**
+     * @return the clinical tags, in the order of {@link ClinicalTag}; empty if the exercise has
+     *         none. The set is unmodifiable: to change the tags use {@code toBuilder().tags(...)}
+     *         or {@code ExerciseCatalog.addTag}
+     */
+    public Set<ClinicalTag> getTags() {
+        return tags;
+    }
+
     /** Two exercises are equal when they have the same id, whatever their other values. */
     @Override
     public boolean equals(Object o) {
@@ -141,6 +160,16 @@ public final class Exercise {
     }
 
     /**
+     * Copies the tags into a new {@link EnumSet}. {@code EnumSet.copyOf} cannot be used because
+     * it fails on an empty collection that is not an EnumSet.
+     */
+    private static Set<ClinicalTag> copyOf(Set<ClinicalTag> source) {
+        Set<ClinicalTag> copy = EnumSet.noneOf(ClinicalTag.class);
+        copy.addAll(source);
+        return copy;
+    }
+
+    /**
      * Builds a valid {@link Exercise}. Setters return the builder, so calls can be chained:
      * {@code Exercise.builder().name("Squat").district(...).targetRepetitions(12)...build()}.
      */
@@ -152,6 +181,7 @@ public final class Exercise {
         private Integer targetRepetitions;
         private int intensity;
         private int maxSafeHeartRate;
+        private Set<ClinicalTag> tags = Set.of();
 
         private Builder() {
         }
@@ -223,6 +253,16 @@ public final class Exercise {
         }
 
         /**
+         * @param tags the clinical tags, not null; empty by default. The exercise keeps its own
+         *             copy, so changing this set later does not change the exercise
+         * @return this builder
+         */
+        public Builder tags(Set<ClinicalTag> tags) {
+            this.tags = tags;
+            return this;
+        }
+
+        /**
          * Validates the values and creates the exercise. Generates a new random id only if
          * none was set (a builder from {@code toBuilder()} keeps the original id).
          *
@@ -262,6 +302,14 @@ public final class Exercise {
             }
             if (maxSafeHeartRate < MIN_SAFE_HR || maxSafeHeartRate > MAX_SAFE_HR) {
                 throw new IllegalArgumentException(HEART_RATE_RANGE_MESSAGE);
+            }
+            if (tags == null) {
+                throw new IllegalArgumentException(TAGS_REQUIRED_MESSAGE);
+            }
+            for (ClinicalTag tag : tags) {
+                if (tag == null) {
+                    throw new IllegalArgumentException(TAG_REQUIRED_MESSAGE);
+                }
             }
         }
     }
