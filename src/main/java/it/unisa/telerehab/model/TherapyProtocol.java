@@ -23,6 +23,10 @@ public final class TherapyProtocol {
     public static final String PROFILE_REQUIRED_MESSAGE = "Target patient profile is required.";
     public static final String INVALID_POSITION_MESSAGE = "No protocol item at position ";
     public static final String ITEM_REQUIRED_MESSAGE = "Protocol item is required.";
+    public static final String FIRST_ITEM_CANNOT_MOVE_UP_MESSAGE =
+            "The first exercise cannot be moved up.";
+    public static final String LAST_ITEM_CANNOT_MOVE_DOWN_MESSAGE =
+            "The last exercise cannot be moved down.";
 
     private final UUID id;
     private final String name;
@@ -142,6 +146,60 @@ public final class TherapyProtocol {
             throw new IndexOutOfBoundsException(INVALID_POSITION_MESSAGE + position);
         }
         items.add(position, item);
+    }
+
+    /**
+     * Says whether the item at {@code position} can move up (US-30): it must exist and must not be
+     * the first one. The view uses it to disable the up arrow, so the rule is written once.
+     *
+     * @param position zero-based position, any value
+     * @return {@code true} if {@link #moveUp} would accept the position
+     */
+    public boolean canMoveUp(int position) {
+        return position > 0 && position < items.size();
+    }
+
+    /**
+     * Says whether the item at {@code position} can move down (US-31): it must exist and must not
+     * be the last one.
+     *
+     * @param position zero-based position, any value
+     * @return {@code true} if {@link #moveDown} would accept the position
+     */
+    public boolean canMoveDown(int position) {
+        return position >= 0 && position < items.size() - 1;
+    }
+
+    /**
+     * Swaps the item at {@code position} with the previous one (US-30, C-15).
+     *
+     * @param position zero-based position of the item to move, from 1 to {@code size - 1}
+     * @throws IndexOutOfBoundsException if there is no item at the position
+     * @throws IllegalArgumentException  if the item is the first one; in both cases the protocol
+     *                                   is unchanged
+     */
+    public void moveUp(int position) {
+        requireExistingPosition(position);
+        if (!canMoveUp(position)) {
+            throw new IllegalArgumentException(FIRST_ITEM_CANNOT_MOVE_UP_MESSAGE);
+        }
+        Collections.swap(items, position, position - 1);
+    }
+
+    /**
+     * Swaps the item at {@code position} with the next one (US-31, C-16).
+     *
+     * @param position zero-based position of the item to move, from 0 to {@code size - 2}
+     * @throws IndexOutOfBoundsException if there is no item at the position
+     * @throws IllegalArgumentException  if the item is the last one; in both cases the protocol
+     *                                   is unchanged
+     */
+    public void moveDown(int position) {
+        requireExistingPosition(position);
+        if (!canMoveDown(position)) {
+            throw new IllegalArgumentException(LAST_ITEM_CANNOT_MOVE_DOWN_MESSAGE);
+        }
+        Collections.swap(items, position, position + 1);
     }
 
     /** Shared check of the methods that need an existing item at {@code position}. */

@@ -18,6 +18,7 @@ public final class CommandHistory {
 
     public static final String COMMAND_REQUIRED_MESSAGE = "Command is required.";
     public static final String NOTHING_TO_UNDO_MESSAGE = "There is nothing to undo.";
+    public static final String NOTHING_TO_REDO_MESSAGE = "There is nothing to redo.";
 
     private final Deque<ProtocolCommand> undoStack = new ArrayDeque<>();
     private final Deque<ProtocolCommand> redoStack = new ArrayDeque<>();
@@ -26,7 +27,8 @@ public final class CommandHistory {
      * Executes a command and records it, so that it can be undone.
      * <p>
      * The command is recorded only after a successful {@code execute()}: if the change is
-     * rejected the exception reaches the caller and the history stays as it was.
+     * rejected the exception reaches the caller and the history stays as it was. A successful new
+     * command clears the redo stack.
      *
      * @param command the change to apply
      * @throws IllegalArgumentException if {@code command} is {@code null}
@@ -37,6 +39,9 @@ public final class CommandHistory {
         }
         command.execute();
         undoStack.push(command);
+        // A new change makes the undone commands meaningless: they no longer start from the
+        // state they were created for (US-29, criterion 2).
+        redoStack.clear();
     }
 
     /**
@@ -53,6 +58,22 @@ public final class CommandHistory {
         last.undo();
         undoStack.pop();
         redoStack.push(last);
+    }
+
+    /**
+     * Executes again the last undone command and moves it back to the undo stack (US-29, C-14).
+     *
+     * @throws IllegalStateException if there is nothing to redo
+     */
+    public void redo() {
+        if (!canRedo()) {
+            throw new IllegalStateException(NOTHING_TO_REDO_MESSAGE);
+        }
+        // Removed from the stack only after a successful execute, as in undo().
+        ProtocolCommand last = redoStack.peek();
+        last.execute();
+        redoStack.pop();
+        undoStack.push(last);
     }
 
     /** @return {@code true} if at least one command can be undone */
