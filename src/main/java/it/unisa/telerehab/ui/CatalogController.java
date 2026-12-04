@@ -1,10 +1,14 @@
 package it.unisa.telerehab.ui;
 
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import it.unisa.telerehab.model.AnatomicalDistrict;
 import it.unisa.telerehab.model.ClinicalTag;
 import it.unisa.telerehab.model.Exercise;
+import it.unisa.telerehab.service.CompositeFilter;
+import it.unisa.telerehab.service.DistrictFilter;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ExerciseInUseException;
 import javafx.beans.property.ReadOnlyObjectWrapper;
@@ -26,14 +30,15 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 /**
- * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37, US-38).
+ * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37..US-40).
  * <p>
- * It shows the exercises of the shared {@link ExerciseCatalog}, opens the exercise form in a
- * modal window through the shared {@link ViewLoader} for New and Edit (D-06), deletes with
- * confirmation (D-10), and in the details panel shows the selected exercise with its clinical
- * tags, which the clinician can add (B-15) and remove (B-16). Tags are shown as coloured chips
- * in the table and in the details panel (B-17). The table is refreshed when the tab opens and
- * after every change.
+ * It shows the exercises of the shared {@link ExerciseCatalog} that the active filters let
+ * through (B-19, D-16: the filters act on this view, never on the catalog). It opens the
+ * exercise form in a modal window through the shared {@link ViewLoader} for New and Edit
+ * (D-06), deletes with confirmation (D-10), and in the details panel shows the selected exercise
+ * with its clinical tags, which the clinician can add (B-15) and remove (B-16). Tags are shown as
+ * coloured chips in the table and in the details panel (B-17). The table is refreshed when the
+ * tab opens and after every change of the catalog or of the filters.
  */
 public class CatalogController {
 
@@ -50,10 +55,19 @@ public class CatalogController {
     static final String NOT_SET = "-";
     static final String EMPTY = "";
     static final String NO_TAGS_MESSAGE = "No tags";
+    static final String NO_MATCH_MESSAGE = "No exercise matches the filters.";
+    static final String ALL_DISTRICTS_TEXT = "All districts";
+    static final String VISIBLE_COUNT_FORMAT = "%d of %d exercises visible";
 
     private final ExerciseCatalog catalog;
     private final ViewLoader viewLoader;
+    /** The active filters of this view, in AND (Composite, B-18); empty = whole catalog. */
+    private final CompositeFilter filters = new CompositeFilter();
+    /** The district filter in {@link #filters}, or null when "All districts" is chosen. */
+    private DistrictFilter districtFilter;
 
+    @FXML private ChoiceBox<DistrictChoice> districtChoice;
+    @FXML private Label visibleCountLabel;
     @FXML private Button editButton;
     @FXML private Button deleteButton;
     @FXML private TableView<Exercise> exerciseTable;
@@ -116,7 +130,6 @@ public class CatalogController {
                 setGraphic(empty || tag == null ? null : TagLabels.of(tag));
             }
         });
-        exerciseTable.setPlaceholder(new Label(EMPTY_CATALOG_MESSAGE));
         exerciseTable.getSelectionModel().selectedItemProperty()
                 .addListener((obs, oldSelection, newSelection) -> showDetails(newSelection));
         // Edit (D-06) and Delete (D-10) are possible only on a selected exercise.
@@ -136,6 +149,16 @@ public class CatalogController {
                 tagList.getSelectionModel().selectedItemProperty().isNull());
         exerciseTable.getSelectionModel().selectedItemProperty()
                 .addListener((obs, oldSelection, newSelection) -> tagMessage.setText(EMPTY));
+        // B-19 (US-40): the district filter of the filter bar; "All districts" means no filter.
+        districtChoice.getItems().add(DistrictChoice.ALL);
+        for (AnatomicalDistrict district : AnatomicalDistrict.values()) {
+            districtChoice.getItems().add(new DistrictChoice(district));
+        }
+        districtChoice.setValue(DistrictChoice.ALL);
+        districtChoice.valueProperty()
+                .addListener((obs, oldChoice, newChoice) -> onDistrictChanged(newChoice));
+        // Observer: whoever changes the catalog, the table shows it again through the filters.
+        catalog.addListener(this::refresh);
         showDetails(null);
         refresh();
     }
@@ -197,6 +220,22 @@ public class CatalogController {
     }
 
     /**
+     * B-19 (US-40): replaces the district filter in the active filters and shows the table again.
+     * The other filters (B-20, B-21) are not touched, so they stay combined in AND.
+     */
+    private void onDistrictChanged(DistrictChoice choice) {
+        if (districtFilter != null) {
+            filters.remove(districtFilter);
+            districtFilter = null;
+        }
+        if (choice != null && choice.district() != null) {
+            districtFilter = new DistrictFilter(choice.district());
+            filters.add(districtFilter);
+        }
+        refresh();
+    }
+
+    /**
      * Runs a tag change on the catalog: on success refreshes the table (the same exercise stays
      * selected, so the details show the new tags); on refusal shows the catalog's message.
      */
@@ -231,12 +270,18 @@ public class CatalogController {
     }
 
     /**
-     * Reloads the table from the catalog, in catalog (insertion) order, and selects again the
-     * exercise that was selected, if it is still in the catalog.
+     * Reloads the table with the exercises the active filters let through, in catalog
+     * (insertion) order, and selects again the exercise that was selected, if it is still
+     * visible. Called after every change of the catalog or of the filters (B-19).
      */
     private void refresh() {
         Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();
-        exerciseTable.setItems(FXCollections.observableArrayList(catalog.getAll()));
+        List<Exercise> all = catalog.getAll();
+        List<Exercise> visible = filters.filter(all);
+        exerciseTable.setItems(FXCollections.observableArrayList(visible));
+        exerciseTable.setPlaceholder(
+                new Label(all.isEmpty() ? EMPTY_CATALOG_MESSAGE : NO_MATCH_MESSAGE));
+        visibleCountLabel.setText(String.format(VISIBLE_COUNT_FORMAT, visible.size(), all.size()));
         // The edited exercise equals the old one (same id), so the table would not redraw its
         // row and would keep showing the old values: force every row to be redrawn.
         exerciseTable.refresh();
@@ -295,5 +340,19 @@ public class CatalogController {
         dialog.setScene(new Scene(form.root()));
         dialog.showAndWait();
         refresh();
+    }
+
+    /**
+     * One entry of the district ChoiceBox of the filter bar (B-19): a district, or {@link #ALL}
+     * for no district filter. Its text is what the ChoiceBox shows.
+     */
+    record DistrictChoice(AnatomicalDistrict district) {
+
+        static final DistrictChoice ALL = new DistrictChoice(null);
+
+        @Override
+        public String toString() {
+            return district == null ? ALL_DISTRICTS_TEXT : district.getDisplayName();
+        }
     }
 }

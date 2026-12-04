@@ -16,10 +16,10 @@
 <?import javafx.scene.layout.VBox?>
 
 <!--
-    Catalog tab (US-02..US-05, US-37, US-38): table of the catalog exercises, New/Edit/Delete
-    buttons, and on the right the details panel of the selected exercise with its clinical tags
-    and the controls to add (B-15) and remove (B-16) a tag. Tags are shown as coloured chips
-    (B-17, TagLabels and tags.css).
+    Catalog tab (US-02..US-05, US-37..US-40): on the left the filter bar (B-19), in the centre the
+    table of the visible exercises with New/Edit/Delete, on the right the details panel of the
+    selected exercise with its clinical tags and the controls to add (B-15) and remove (B-16) a
+    tag. Tags are shown as coloured chips (B-17, TagLabels and tags.css).
 -->
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="it.unisa.telerehab.ui.CatalogController">
@@ -39,6 +39,19 @@
             <Button fx:id="deleteButton" text="Delete" styleClass="button-danger" onAction="#onDeleteExercise"/>
         </HBox>
     </top>
+
+    <left>
+        <VBox spacing="12" prefWidth="220" styleClass="card">
+            <BorderPane.margin>
+                <Insets right="12"/>
+            </BorderPane.margin>
+            <Label text="Filters" styleClass="subsection-title"/>
+            <Label text="District" styleClass="strong"/>
+            <ChoiceBox fx:id="districtChoice" maxWidth="Infinity"/>
+            <Separator/>
+            <Label fx:id="visibleCountLabel" styleClass="muted" wrapText="true"/>
+        </VBox>
+    </left>
 
     <center>
         <TableView fx:id="exerciseTable">
