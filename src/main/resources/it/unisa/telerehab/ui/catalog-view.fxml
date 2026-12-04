@@ -85,18 +85,18 @@
 
             <Separator/>
 
-            <Label text="Clinical tags" style="-fx-font-weight: bold;"/>
+            <Label text="Clinical tags" styleClass="strong"/>
             <ListView fx:id="tagList" prefHeight="130"/>
             <HBox alignment="CENTER_RIGHT">
                 <Button fx:id="removeTagButton" text="Remove tag" onAction="#onRemoveTag"/>
             </HBox>
 
-            <Label text="Add a clinical tag" style="-fx-font-weight: bold;"/>
+            <Label text="Add a clinical tag" styleClass="strong"/>
             <HBox spacing="8" alignment="CENTER_LEFT">
                 <ChoiceBox fx:id="tagChoice" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
                 <Button fx:id="addTagButton" text="Add tag" onAction="#onAddTag"/>
             </HBox>
-            <Label fx:id="tagMessage" wrapText="true" style="-fx-text-fill: #c62828;"/>
+            <Label fx:id="tagMessage" wrapText="true" styleClass="error"/>
         </VBox>
     </right>
 </BorderPane>
