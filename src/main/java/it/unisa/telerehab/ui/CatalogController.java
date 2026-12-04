@@ -1,5 +1,6 @@
 package it.unisa.telerehab.ui;
 
+import java.util.Set;
 import java.util.function.Consumer;
 
 import it.unisa.telerehab.model.ClinicalTag;
@@ -16,7 +17,9 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.stage.Modality;
@@ -28,8 +31,9 @@ import javafx.stage.Stage;
  * It shows the exercises of the shared {@link ExerciseCatalog}, opens the exercise form in a
  * modal window through the shared {@link ViewLoader} for New and Edit (D-06), deletes with
  * confirmation (D-10), and in the details panel shows the selected exercise with its clinical
- * tags, which the clinician can add (B-15) and remove (B-16). The table is refreshed when the
- * tab opens and after every change.
+ * tags, which the clinician can add (B-15) and remove (B-16). Tags are shown as coloured chips
+ * in the table and in the details panel (B-17). The table is refreshed when the tab opens and
+ * after every change.
  */
 public class CatalogController {
 
@@ -56,6 +60,7 @@ public class CatalogController {
     @FXML private TableColumn<Exercise, String> nameColumn;
     @FXML private TableColumn<Exercise, String> districtColumn;
     @FXML private TableColumn<Exercise, Integer> intensityColumn;
+    @FXML private TableColumn<Exercise, Set<ClinicalTag>> tagsColumn;
     @FXML private Label nameValue;
     @FXML private Label districtValue;
     @FXML private Label durationValue;
@@ -92,6 +97,25 @@ public class CatalogController {
                 cell -> new SimpleStringProperty(cell.getValue().getDistrict().getDisplayName()));
         intensityColumn.setCellValueFactory(
                 cell -> new ReadOnlyObjectWrapper<>(cell.getValue().getIntensity()));
+        // B-17 (US-39): tags as coloured chips, in the table and in the details panel.
+        tagsColumn.setCellValueFactory(
+                cell -> new ReadOnlyObjectWrapper<>(cell.getValue().getTags()));
+        tagsColumn.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(Set<ClinicalTag> tags, boolean empty) {
+                super.updateItem(tags, empty);
+                setText(null);
+                setGraphic(empty || tags == null ? null : TagLabels.rowOf(tags));
+            }
+        });
+        tagList.setCellFactory(list -> new ListCell<>() {
+            @Override
+            protected void updateItem(ClinicalTag tag, boolean empty) {
+                super.updateItem(tag, empty);
+                setText(null);
+                setGraphic(empty || tag == null ? null : TagLabels.of(tag));
+            }
+        });
         exerciseTable.setPlaceholder(new Label(EMPTY_CATALOG_MESSAGE));
         exerciseTable.getSelectionModel().selectedItemProperty()
                 .addListener((obs, oldSelection, newSelection) -> showDetails(newSelection));

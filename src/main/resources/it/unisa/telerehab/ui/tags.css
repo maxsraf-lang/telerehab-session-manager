@@ -1,0 +1,33 @@
+/*
+ * Colours of the clinical tags (B-17, US-39).
+ *
+ * Only colours: shape, padding and font come from .chip in telerehab.css, which imports this
+ * file. Each tag adds its own class (TagLabels.styleClassOf) next to .chip, so a rule here is
+ * ".chip.tag-<name>". Colours of the interface design; a new ClinicalTag needs a rule here
+ * (TagLabelsTest checks it).
+ */
+
+.chip.tag-cardio-safe {
+    -fx-background-color: #E2F1EF;
+    -fx-text-fill: #0F5F59;
+}
+
+.chip.tag-seated-only {
+    -fx-background-color: #E4ECFB;
+    -fx-text-fill: #1E4FB8;
+}
+
+.chip.tag-post-op {
+    -fx-background-color: #EFE9FB;
+    -fx-text-fill: #5B3FB0;
+}
+
+.chip.tag-low-impact {
+    -fx-background-color: #E9F5E1;
+    -fx-text-fill: #2F6B12;
+}
+
+.chip.tag-high-fall-risk {
+    -fx-background-color: #FDEBDD;
+    -fx-text-fill: #9A3412;
+}

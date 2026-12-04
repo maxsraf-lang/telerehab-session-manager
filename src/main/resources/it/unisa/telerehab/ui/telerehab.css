@@ -9,6 +9,8 @@
  * Orange (-tr-danger) is reserved for safety alerts and destructive actions.
  */
 
+/* Colours of the clinical tags, one class per tag next to .chip (B-17). */
+@import "tags.css";
 /* ---------- Palette and base ---------- */
 
 .root {

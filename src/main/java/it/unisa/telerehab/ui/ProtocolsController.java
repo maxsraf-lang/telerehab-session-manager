@@ -1,5 +1,12 @@
 package it.unisa.telerehab.ui;
 
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
 import it.unisa.telerehab.command.AddExerciseCommand;
 import it.unisa.telerehab.command.CommandHistory;
 import it.unisa.telerehab.command.ExerciseNames;
@@ -7,15 +14,12 @@ import it.unisa.telerehab.command.MoveDownCommand;
 import it.unisa.telerehab.command.MoveUpCommand;
 import it.unisa.telerehab.command.ProtocolCommand;
 import it.unisa.telerehab.command.RemoveItemCommand;
+import it.unisa.telerehab.model.ClinicalTag;
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.model.ProtocolItem;
 import it.unisa.telerehab.model.TherapyProtocol;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.stream.Collectors;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -301,6 +305,18 @@ public class ProtocolsController {
                 .collect(Collectors.joining(NAMES_SEPARATOR));
     }
 
+    /**
+     * B-17: the clinical tags of the exercises of an item, read from the catalog (the item only
+     * references them, D-05), without repeats and in enum order.
+     */
+    private Set<ClinicalTag> tagsOf(ProtocolItem item) {
+        Set<ClinicalTag> tags = EnumSet.noneOf(ClinicalTag.class);
+        for (UUID id : item.getExerciseIds()) {
+            catalog.findById(id).ifPresent(exercise -> tags.addAll(exercise.getTags()));
+        }
+        return tags;
+    }
+
     /** "15 reps · intensity 4" or "03:00 · intensity 5", from the catalog exercise. */
     private String detailOf(ProtocolItem item) {
         return item.getExerciseIds().stream()
@@ -377,6 +393,7 @@ public class ProtocolsController {
         private final Label position = new Label();
         private final Label name = new Label();
         private final Label detail = new Label();
+        private final HBox tags = new HBox(TagLabels.CHIP_SPACING);
         private final Button up = new Button(MOVE_UP_TEXT);
         private final Button down = new Button(MOVE_DOWN_TEXT);
         private final Button remove = new Button(REMOVE_TEXT);
@@ -390,7 +407,7 @@ public class ProtocolsController {
             up.setOnAction(e -> run(new MoveUpCommand(selectedProtocol(), getIndex())));
             down.setOnAction(e -> run(new MoveDownCommand(selectedProtocol(), getIndex())));
             remove.setOnAction(e -> run(new RemoveItemCommand(selectedProtocol(), getIndex())));
-            row = new HBox(12, position, new VBox(2, name, detail), spacer(), up, down, remove);
+            row = new HBox(12, position, new VBox(2, name, detail, tags), spacer(), up, down, remove);
             row.setAlignment(Pos.CENTER_LEFT);
         }
 
@@ -407,6 +424,12 @@ public class ProtocolsController {
             position.setText(String.valueOf(index + 1));
             name.setText(namesOf(item));
             detail.setText(detailOf(item));
+            // B-17 (US-39): the tags of the item's exercises, as coloured chips under the name;
+            // the line takes no space when there are none.
+            Set<ClinicalTag> itemTags = tagsOf(item);
+            tags.getChildren().setAll(TagLabels.labelsOf(itemTags));
+            tags.setVisible(!itemTags.isEmpty());
+            tags.setManaged(!itemTags.isEmpty());
             // US-30, US-31: the rule is asked to the model, not repeated here.
             up.setDisable(!protocol.canMoveUp(index));
             down.setDisable(!protocol.canMoveDown(index));
