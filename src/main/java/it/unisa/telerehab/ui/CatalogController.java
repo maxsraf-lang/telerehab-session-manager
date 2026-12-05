@@ -5,6 +5,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -21,6 +22,7 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -41,11 +43,12 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 /**
- * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37..US-43).
+ * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37..US-44).
  * <p>
  * It shows the exercises of the shared {@link ExerciseCatalog} that the active filters let
  * through (district B-19, excluded tags B-20, maximum intensity B-21; D-16: the filters act on
- * this view, never on the catalog); "Clear filters" removes them all at once (B-22). It opens
+ * this view, never on the catalog); "Clear filters" removes them all at once (B-22) and
+ * "Generate protocol" creates a protocol with the visible exercises (B-23). It opens
  * the exercise form in a modal window through the shared {@link ViewLoader} for New and Edit
  * (D-06), deletes with confirmation (D-10), and in the details panel shows the selected
  * exercise with its clinical tags, which the clinician can add (B-15) and remove (B-16). Tags
@@ -72,6 +75,11 @@ public class CatalogController {
     static final String VISIBLE_COUNT_FORMAT = "%d of %d exercises visible";
     static final String NO_EXCLUDED_TAGS_TEXT = "None";
     static final String EXCLUDED_TAGS_SEPARATOR = ", ";
+    static final String PROTOCOL_FORM_VIEW = "protocol-form-view.fxml";
+    static final String GENERATE_PROTOCOL_WINDOW_TITLE = "Generate protocol";
+    static final String PROTOCOL_GENERATED_HEADER = "Protocol generated";
+    static final String PROTOCOL_GENERATED_FORMAT =
+            "\"%s\" contains %d exercises. You can open and edit it in the Protocols tab.";
 
     private final ExerciseCatalog catalog;
     private final ViewLoader viewLoader;
@@ -91,6 +99,7 @@ public class CatalogController {
     @FXML private Spinner<Integer> maxIntensitySpinner;
     @FXML private Button clearFiltersButton;
     @FXML private Label visibleCountLabel;
+    @FXML private Button generateProtocolButton;
     @FXML private Button editButton;
     @FXML private Button deleteButton;
     @FXML private TableView<Exercise> exerciseTable;
@@ -336,6 +345,31 @@ public class CatalogController {
     }
 
     /**
+     * B-23 (US-44): opens the protocol form, prepared with the visible exercises in catalog
+     * order (the order of the table), so name and profile are asked with the same validation as
+     * US-06. On Save the form calls {@code createFromExercises}; the new protocol is a normal
+     * protocol, shown and editable in the Protocols tab. On Cancel nothing is created.
+     */
+    @FXML
+    private void onGenerateProtocol() {
+        List<UUID> exerciseIds = exerciseTable.getItems().stream()
+                .map(Exercise::getId)
+                .toList();
+        ViewLoader.LoadedView<ProtocolFormController> form = viewLoader.load(PROTOCOL_FORM_VIEW);
+        form.controller().prepareFromExercises(exerciseIds);
+        showModal(GENERATE_PROTOCOL_WINDOW_TITLE, form.root());
+        form.controller().getCreatedProtocol().ifPresent(protocol -> {
+            Alert done = new Alert(Alert.AlertType.INFORMATION);
+            done.initOwner(exerciseTable.getScene().getWindow());
+            done.setTitle(GENERATE_PROTOCOL_WINDOW_TITLE);
+            done.setHeaderText(PROTOCOL_GENERATED_HEADER);
+            done.setContentText(String.format(PROTOCOL_GENERATED_FORMAT,
+                    protocol.getName(), protocol.getItems().size()));
+            done.showAndWait();
+        });
+    }
+
+    /**
      * Runs a tag change on the catalog: on success refreshes the table (the same exercise stays
      * selected, so the details show the new tags); on refusal shows the catalog's message.
      */
@@ -372,7 +406,7 @@ public class CatalogController {
     /**
      * Reloads the table with the exercises the active filters let through, in catalog
      * (insertion) order, and selects again the exercise that was selected, if it is still
-     * visible. Called after every change of the catalog or of the filters (B-19..B-22).
+     * visible. Called after every change of the catalog or of the filters (B-19..B-23).
      */
     private void refresh() {
         Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();
@@ -384,6 +418,8 @@ public class CatalogController {
         visibleCountLabel.setText(String.format(VISIBLE_COUNT_FORMAT, visible.size(), all.size()));
         // B-22: there is nothing to clear while no filter is active.
         clearFiltersButton.setDisable(filters.isEmpty());
+        // B-23: a protocol is generated only from at least one visible exercise.
+        generateProtocolButton.setDisable(visible.isEmpty());
         // The edited exercise equals the old one (same id), so the table would not redraw its
         // row and would keep showing the old values: force every row to be redrawn.
         exerciseTable.refresh();
@@ -434,14 +470,18 @@ public class CatalogController {
     private void openExerciseForm(String windowTitle, Consumer<ExerciseFormController> prepare) {
         ViewLoader.LoadedView<ExerciseFormController> form = viewLoader.load(EXERCISE_FORM_VIEW);
         prepare.accept(form.controller());
+        showModal(windowTitle, form.root());
+        refresh();
+    }
 
+    /** Shows a form in a modal window over the Catalog tab and waits until it is closed. */
+    private void showModal(String windowTitle, Parent root) {
         Stage dialog = new Stage();
         dialog.setTitle(windowTitle);
         dialog.initOwner(exerciseTable.getScene().getWindow());
         dialog.initModality(Modality.WINDOW_MODAL);
-        dialog.setScene(new Scene(form.root()));
+        dialog.setScene(new Scene(root));
         dialog.showAndWait();
-        refresh();
     }
 
     /**

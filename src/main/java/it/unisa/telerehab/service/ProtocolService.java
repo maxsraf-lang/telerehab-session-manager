@@ -1,16 +1,16 @@
 package it.unisa.telerehab.service;
 
-import edu.unisa.medsim.ClinicalProfile;
-import it.unisa.telerehab.command.CommandHistory;
-import it.unisa.telerehab.model.ExerciseItem;
-import it.unisa.telerehab.model.TherapyProtocol;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+
+import edu.unisa.medsim.ClinicalProfile;
+import it.unisa.telerehab.command.CommandHistory;
+import it.unisa.telerehab.model.ExerciseItem;
+import it.unisa.telerehab.model.TherapyProtocol;
 
 /**
  * Application service that owns the therapy protocols (in memory).
@@ -26,10 +26,17 @@ public class ProtocolService implements ExerciseUsageChecker {
     public static final String PROTOCOL_NOT_FOUND_MESSAGE = "No protocol with id ";
     public static final String EXERCISES_REQUIRED_MESSAGE =
             "At least one exercise is required to generate a protocol.";
+    public static final String LISTENER_REQUIRED_MESSAGE = "Protocol listener is required.";
 
     private final List<TherapyProtocol> protocols = new ArrayList<>();
     /** One undo/redo history per protocol, keyed by the protocol id (D-13, D-27, C-13). */
     private final Map<UUID, CommandHistory> histories = new HashMap<>();
+    /**
+     * Observers told when a protocol is created or deleted (B-23): a protocol generated in the
+     * Catalog tab must appear at once in the Protocols tab, like the catalog does with
+     * {@link CatalogListener}.
+     */
+    private final List<Runnable> listeners = new ArrayList<>();
 
     /**
      * Creates and stores a new empty protocol.
@@ -42,6 +49,7 @@ public class ProtocolService implements ExerciseUsageChecker {
     public TherapyProtocol create(String name, ClinicalProfile targetProfile) {
         TherapyProtocol protocol = newValidProtocol(name, targetProfile);
         protocols.add(protocol);
+        notifyListeners();
         return protocol;
     }
 
@@ -79,6 +87,7 @@ public class ProtocolService implements ExerciseUsageChecker {
             protocol.addExercise(exerciseId);
         }
         protocols.add(protocol);
+        notifyListeners();
         return protocol;
     }
 
@@ -122,6 +131,28 @@ public class ProtocolService implements ExerciseUsageChecker {
         }
         // The history of a deleted protocol has nothing left to undo.
         histories.remove(protocolId);
+        notifyListeners();
+    }
+
+    /**
+     * Registers an observer called after every successful create, generate or delete (B-23,
+     * Observer pattern, pull model: the listener reads {@link #getAll()} again). Nothing is
+     * notified when the operation is refused.
+     *
+     * @param listener the observer, not null
+     * @throws IllegalArgumentException if {@code listener} is null
+     */
+    public void addListener(Runnable listener) {
+        if (listener == null) {
+            throw new IllegalArgumentException(LISTENER_REQUIRED_MESSAGE);
+        }
+        listeners.add(listener);
+    }
+
+    private void notifyListeners() {
+        for (Runnable listener : listeners) {
+            listener.run();
+        }
     }
 
     /**

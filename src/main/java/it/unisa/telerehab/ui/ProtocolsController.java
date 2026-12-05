@@ -176,6 +176,8 @@ public class ProtocolsController {
         catalog.addListener(this::onCatalogChanged);
         // Observer (C-17): when a session starts or ends, the Undo and Redo buttons are updated.
         sessionActivity.addChangeListener(this::showProtocol);
+        // Observer (B-23): a protocol generated in the Catalog tab appears here at once.
+        protocolService.addListener(this::onProtocolsChanged);
 
         refreshProtocols();
         showProtocol();
@@ -351,6 +353,18 @@ public class ProtocolsController {
 
     private void refreshProtocols() {
         protocolList.getItems().setAll(protocolService.getAll());
+    }
+
+    /**
+     * B-23: the list of protocols changed (for example a protocol was generated in the Catalog
+     * tab). The list is shown again and the selected protocol stays selected, if it still exists.
+     */
+    private void onProtocolsChanged() {
+        TherapyProtocol selected = selectedProtocol();
+        refreshProtocols();
+        if (selected != null && protocolList.getItems().contains(selected)) {
+            protocolList.getSelectionModel().select(selected);
+        }
     }
 
     private void onCatalogChanged() {
