@@ -16,6 +16,7 @@ import it.unisa.telerehab.service.DistrictFilter;
 import it.unisa.telerehab.service.ExcludeTagsFilter;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ExerciseInUseException;
+import it.unisa.telerehab.service.MaxIntensityFilter;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -31,6 +32,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuButton;
+import javafx.scene.control.Spinner;
+import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -38,15 +41,16 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 /**
- * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37..US-41).
+ * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37..US-42).
  * <p>
  * It shows the exercises of the shared {@link ExerciseCatalog} that the active filters let
- * through (district B-19, excluded tags B-20; D-16: the filters act on this view, never on the
- * catalog). It opens the exercise form in a modal window through the shared {@link ViewLoader}
- * for New and Edit (D-06), deletes with confirmation (D-10), and in the details panel shows the
- * selected exercise with its clinical tags, which the clinician can add (B-15) and remove
- * (B-16). Tags are shown as coloured chips in the table and in the details panel (B-17). The
- * table is refreshed when the tab opens and after every change of the catalog or of the filters.
+ * through (district B-19, excluded tags B-20, maximum intensity B-21; D-16: the filters act on
+ * this view, never on the catalog). It opens the exercise form in a modal window through the
+ * shared {@link ViewLoader} for New and Edit (D-06), deletes with confirmation (D-10), and in
+ * the details panel shows the selected exercise with its clinical tags, which the clinician can
+ * add (B-15) and remove (B-16). Tags are shown as coloured chips in the table and in the details
+ * panel (B-17). The table is refreshed when the tab opens and after every change of the catalog
+ * or of the filters.
  */
 public class CatalogController {
 
@@ -77,11 +81,14 @@ public class CatalogController {
     private DistrictFilter districtFilter;
     /** The excluded-tags filter in {@link #filters}, or null when no tag is excluded. */
     private ExcludeTagsFilter excludeTagsFilter;
+    /** The maximum-intensity filter in {@link #filters}, or null when the maximum is the top. */
+    private MaxIntensityFilter maxIntensityFilter;
     /** One check box per tag in the "Exclude contraindications" menu (B-20). */
     private final Map<ClinicalTag, CheckBox> excludeTagBoxes = new EnumMap<>(ClinicalTag.class);
 
     @FXML private ChoiceBox<DistrictChoice> districtChoice;
     @FXML private MenuButton excludeTagsButton;
+    @FXML private Spinner<Integer> maxIntensitySpinner;
     @FXML private Label visibleCountLabel;
     @FXML private Button editButton;
     @FXML private Button deleteButton;
@@ -183,6 +190,11 @@ public class CatalogController {
             excludeTagBoxes.put(tag, box);
         }
         excludeTagsButton.setText(NO_EXCLUDED_TAGS_TEXT);
+        // B-21 (US-42): maximum intensity from 0 to 10; it starts at the top, so nothing is hidden.
+        maxIntensitySpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(
+                Exercise.MIN_INTENSITY, Exercise.MAX_INTENSITY, Exercise.MAX_INTENSITY));
+        maxIntensitySpinner.valueProperty()
+                .addListener((obs, oldValue, newValue) -> onMaxIntensityChanged(newValue));
         // Observer: whoever changes the catalog, the table shows it again through the filters.
         catalog.addListener(this::refresh);
         showDetails(null);
@@ -285,6 +297,22 @@ public class CatalogController {
                 : excluded.stream()
                         .map(ClinicalTag::getDisplayName)
                         .collect(Collectors.joining(EXCLUDED_TAGS_SEPARATOR)));
+        refresh();
+    }
+
+    /**
+     * B-21 (US-42): replaces the maximum-intensity filter and shows the table again. At the top
+     * value no filter is needed, because every exercise is at most {@value Exercise#MAX_INTENSITY}.
+     */
+    private void onMaxIntensityChanged(Integer maxIntensity) {
+        if (maxIntensityFilter != null) {
+            filters.remove(maxIntensityFilter);
+            maxIntensityFilter = null;
+        }
+        if (maxIntensity != null && maxIntensity < Exercise.MAX_INTENSITY) {
+            maxIntensityFilter = new MaxIntensityFilter(maxIntensity);
+            filters.add(maxIntensityFilter);
+        }
         refresh();
     }
 
