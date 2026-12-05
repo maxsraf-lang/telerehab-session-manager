@@ -1,14 +1,19 @@
 package it.unisa.telerehab.ui;
 
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import it.unisa.telerehab.model.AnatomicalDistrict;
 import it.unisa.telerehab.model.ClinicalTag;
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.service.CompositeFilter;
 import it.unisa.telerehab.service.DistrictFilter;
+import it.unisa.telerehab.service.ExcludeTagsFilter;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ExerciseInUseException;
 import javafx.beans.property.ReadOnlyObjectWrapper;
@@ -19,10 +24,13 @@ import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.CustomMenuItem;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -30,15 +38,15 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 /**
- * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37..US-40).
+ * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37..US-41).
  * <p>
  * It shows the exercises of the shared {@link ExerciseCatalog} that the active filters let
- * through (B-19, D-16: the filters act on this view, never on the catalog). It opens the
- * exercise form in a modal window through the shared {@link ViewLoader} for New and Edit
- * (D-06), deletes with confirmation (D-10), and in the details panel shows the selected exercise
- * with its clinical tags, which the clinician can add (B-15) and remove (B-16). Tags are shown as
- * coloured chips in the table and in the details panel (B-17). The table is refreshed when the
- * tab opens and after every change of the catalog or of the filters.
+ * through (district B-19, excluded tags B-20; D-16: the filters act on this view, never on the
+ * catalog). It opens the exercise form in a modal window through the shared {@link ViewLoader}
+ * for New and Edit (D-06), deletes with confirmation (D-10), and in the details panel shows the
+ * selected exercise with its clinical tags, which the clinician can add (B-15) and remove
+ * (B-16). Tags are shown as coloured chips in the table and in the details panel (B-17). The
+ * table is refreshed when the tab opens and after every change of the catalog or of the filters.
  */
 public class CatalogController {
 
@@ -58,6 +66,8 @@ public class CatalogController {
     static final String NO_MATCH_MESSAGE = "No exercise matches the filters.";
     static final String ALL_DISTRICTS_TEXT = "All districts";
     static final String VISIBLE_COUNT_FORMAT = "%d of %d exercises visible";
+    static final String NO_EXCLUDED_TAGS_TEXT = "None";
+    static final String EXCLUDED_TAGS_SEPARATOR = ", ";
 
     private final ExerciseCatalog catalog;
     private final ViewLoader viewLoader;
@@ -65,8 +75,13 @@ public class CatalogController {
     private final CompositeFilter filters = new CompositeFilter();
     /** The district filter in {@link #filters}, or null when "All districts" is chosen. */
     private DistrictFilter districtFilter;
+    /** The excluded-tags filter in {@link #filters}, or null when no tag is excluded. */
+    private ExcludeTagsFilter excludeTagsFilter;
+    /** One check box per tag in the "Exclude contraindications" menu (B-20). */
+    private final Map<ClinicalTag, CheckBox> excludeTagBoxes = new EnumMap<>(ClinicalTag.class);
 
     @FXML private ChoiceBox<DistrictChoice> districtChoice;
+    @FXML private MenuButton excludeTagsButton;
     @FXML private Label visibleCountLabel;
     @FXML private Button editButton;
     @FXML private Button deleteButton;
@@ -157,6 +172,17 @@ public class CatalogController {
         districtChoice.setValue(DistrictChoice.ALL);
         districtChoice.valueProperty()
                 .addListener((obs, oldChoice, newChoice) -> onDistrictChanged(newChoice));
+        // B-20 (US-41): one check box per tag; the menu stays open so several tags can be ticked.
+        for (ClinicalTag tag : ClinicalTag.values()) {
+            CheckBox box = new CheckBox(tag.getDisplayName());
+            box.selectedProperty()
+                    .addListener((obs, wasSelected, isSelected) -> onExcludedTagsChanged());
+            CustomMenuItem item = new CustomMenuItem(box);
+            item.setHideOnClick(false);
+            excludeTagsButton.getItems().add(item);
+            excludeTagBoxes.put(tag, box);
+        }
+        excludeTagsButton.setText(NO_EXCLUDED_TAGS_TEXT);
         // Observer: whoever changes the catalog, the table shows it again through the filters.
         catalog.addListener(this::refresh);
         showDetails(null);
@@ -232,6 +258,33 @@ public class CatalogController {
             districtFilter = new DistrictFilter(choice.district());
             filters.add(districtFilter);
         }
+        refresh();
+    }
+
+    /**
+     * B-20 (US-41): replaces the excluded-tags filter with one built from the ticked tags (none
+     * ticked: no filter) and shows the table again; the other filters stay as they are.
+     */
+    private void onExcludedTagsChanged() {
+        Set<ClinicalTag> excluded = EnumSet.noneOf(ClinicalTag.class);
+        excludeTagBoxes.forEach((tag, box) -> {
+            if (box.isSelected()) {
+                excluded.add(tag);
+            }
+        });
+        if (excludeTagsFilter != null) {
+            filters.remove(excludeTagsFilter);
+            excludeTagsFilter = null;
+        }
+        if (!excluded.isEmpty()) {
+            excludeTagsFilter = new ExcludeTagsFilter(excluded);
+            filters.add(excludeTagsFilter);
+        }
+        excludeTagsButton.setText(excluded.isEmpty()
+                ? NO_EXCLUDED_TAGS_TEXT
+                : excluded.stream()
+                        .map(ClinicalTag::getDisplayName)
+                        .collect(Collectors.joining(EXCLUDED_TAGS_SEPARATOR)));
         refresh();
     }
 
