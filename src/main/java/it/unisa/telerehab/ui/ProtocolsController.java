@@ -23,6 +23,7 @@ import it.unisa.telerehab.model.ProtocolItem;
 import it.unisa.telerehab.model.TherapyProtocol;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
+import it.unisa.telerehab.service.SessionActivity;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -57,7 +58,8 @@ import javafx.stage.Stage;
  * <p>
  * Covers US-06..US-11 (Sprint 1) and, in Sprint 2, C-13 (Undo), C-14 (Redo), C-15 and C-16
  * (arrows), C-20 (layout), C-21 (+ Add from catalog), C-22 (Last change), C-24 (total time),
- * C-27 (Edit: values changed only in this protocol).
+ * C-27 (Edit: values changed only in this protocol), C-17 (Undo and Redo disabled during a
+ * session).
  */
 public class ProtocolsController {
 
@@ -66,6 +68,7 @@ public class ProtocolsController {
     static final String PROTOCOL_SERVICE_REQUIRED_MESSAGE = "Protocol service is required.";
     static final String CATALOG_REQUIRED_MESSAGE = "Exercise catalog is required.";
     static final String VIEW_LOADER_REQUIRED_MESSAGE = "View loader is required.";
+    static final String SESSION_ACTIVITY_REQUIRED_MESSAGE = "Session activity is required.";
 
     static final String NO_PROTOCOLS_MESSAGE = "No protocols yet. Click '+ New' to create one.";
     static final String NO_SELECTION_TITLE = "No protocol selected";
@@ -122,6 +125,8 @@ public class ProtocolsController {
     private final ProtocolService protocolService;
     private final ExerciseCatalog catalog;
     private final ViewLoader viewLoader;
+    /** C-17 (D-13): undo and redo are disabled while a session is in progress. */
+    private final SessionActivity sessionActivity;
     /** Names of the exercises for the command descriptions (C-22), read from the catalog. */
     private final ExerciseNames exerciseNames;
 
@@ -136,7 +141,7 @@ public class ProtocolsController {
     @FXML private Button deleteButton;
 
     public ProtocolsController(ProtocolService protocolService, ExerciseCatalog catalog,
-                               ViewLoader viewLoader) {
+                               ViewLoader viewLoader, SessionActivity sessionActivity) {
         if (protocolService == null) {
             throw new IllegalArgumentException(PROTOCOL_SERVICE_REQUIRED_MESSAGE);
         }
@@ -146,7 +151,11 @@ public class ProtocolsController {
         if (viewLoader == null) {
             throw new IllegalArgumentException(VIEW_LOADER_REQUIRED_MESSAGE);
         }
+        if (sessionActivity == null) {
+            throw new IllegalArgumentException(SESSION_ACTIVITY_REQUIRED_MESSAGE);
+        }
         this.protocolService = protocolService;
+        this.sessionActivity = sessionActivity;
         this.catalog = catalog;
         this.viewLoader = viewLoader;
         this.exerciseNames = this::nameOf;
@@ -165,6 +174,8 @@ public class ProtocolsController {
 
         // Observer: names edited or exercises deleted in the Catalog tab are shown here at once.
         catalog.addListener(this::onCatalogChanged);
+        // Observer (C-17): when a session starts or ends, the Undo and Redo buttons are updated.
+        sessionActivity.addChangeListener(this::showProtocol);
 
         refreshProtocols();
         showProtocol();
@@ -215,7 +226,8 @@ public class ProtocolsController {
     @FXML
     private void onUndo() {
         TherapyProtocol protocol = selectedProtocol();
-        if (protocol != null && historyOf(protocol).canUndo()) {
+        if (protocol != null && !sessionActivity.isSessionInProgress()
+                && historyOf(protocol).canUndo()) {
             historyOf(protocol).undo();
             showProtocol();
         }
@@ -225,7 +237,8 @@ public class ProtocolsController {
     @FXML
     private void onRedo() {
         TherapyProtocol protocol = selectedProtocol();
-        if (protocol != null && historyOf(protocol).canRedo()) {
+        if (protocol != null && !sessionActivity.isSessionInProgress()
+                && historyOf(protocol).canRedo()) {
             historyOf(protocol).redo();
             showProtocol();
         }
@@ -371,8 +384,10 @@ public class ProtocolsController {
         itemList.setPlaceholder(placeholder(EMPTY_PROTOCOL_MESSAGE));
         itemList.getItems().setAll(protocol.getItems());
         itemList.refresh(); // positions changed: the arrows of every row must be recomputed
-        undoButton.setDisable(!history.canUndo());
-        redoButton.setDisable(!history.canRedo());
+        // US-28, D-13: nothing to undo or redo, or a session in progress (C-17).
+        boolean locked = sessionActivity.isSessionInProgress();
+        undoButton.setDisable(locked || !history.canUndo());
+        redoButton.setDisable(locked || !history.canRedo());
         lastChangeLabel.setText(history.describeLastChange(exerciseNames)
                 .map(description -> String.format(LAST_CHANGE_FORMAT, description))
                 .orElse(EMPTY));
