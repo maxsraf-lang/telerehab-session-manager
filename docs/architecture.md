@@ -134,8 +134,8 @@ exercise at a time; whole protocols (US-20) come in Sprint 3 (D-34).
   session asks the provider for a sample (`resting = false`), moves the clock and notifies the
   listeners; at the end of the exercise it goes to Completed. The duration is `durationSeconds` or
   `targetRepetitions × SECONDS_PER_REPETITION` (D-06), computed in one method shared with the
-  total duration shown in the Protocols tab (C-24), so the rule is written once (DRY; proposed,
-  to confirm with Christian in D-12). The session itself has no timer, so the tests
+  total duration shown in the Protocols tab (C-24), so the rule is written once (DRY;
+  `Exercise.getSimulatedDurationSeconds()`, agreed in D-11). The session itself has no timer, so the tests
   call `tick()` directly and run without waiting.
 - **State pattern.** `ExerciseSession` keeps a `SessionState` object and delegates every action to
   it (no `switch` on the state). Each state accepts only the actions allowed in that state; the
@@ -255,7 +255,7 @@ interfaces) and then marked "Agreed".
 | `SessionStateType` | `session` | Enum `IDLE`, `RUNNING`, `PAUSED`, `SAFETY_PAUSED`, `COMPLETED`, `STOPPED` with a display name ("Safety-Paused"), used by listeners and UI | Implemented (D-11) |
 | `SessionService` | `session` | Created once in `MainApp`; creates every `ExerciseSession`, keeps the listeners registered at start-up (`addListener`) and attaches them, with a new `SafetyMonitor`, to each new session. The Start dialog and the Protocols tab receive the `SessionService`, not each other | Agreed (D-11); written by Filippo after D-12 |
 | `SessionState` | `session` | `start`, `pause`, `resume`, `confirmResume`, `stop`, `tick`, `safetyPause(List<SafetyCause>)`, `getType()`; a not allowed action throws `IllegalStateException` | Proposed (Christian D-16, Raffaele A-14) |
-| `ExerciseSession` | `session` | `start(Exercise resolvedExercise, ClinicalProfile profile)`, the actions above, `getCurrentExercise()`, `getSafetyCauses()`, `addListener`; implements `SafetyPauseHandler`; constant `TICK_SECONDS` | Proposed (Christian, D-12) |
+| `ExerciseSession` | `session` | Built with a `Function<ClinicalProfile, TelemetryProvider>`; `start(Exercise resolvedExercise, ClinicalProfile profile)` (only from Idle, else `IllegalStateException`), `tick()` (ignored outside Running), `getState()`, `getCurrentExercise()`, `addListener`; constant `TICK_SECONDS = 1`; then the actions above (D-16..D-19), `getSafetyCauses()` and `SafetyPauseHandler` (A-14) | Implemented: start, tick, Completed (D-12); the rest proposed |
 | `SafetyPauseHandler` | `session` | `void safetyPause(List<SafetyCause> causes)`; implemented by `ExerciseSession`, accepted only in Running | Implemented (A-12) |
 | `SafetyCause` | `session` | Immutable record: `type` (`HEART_RATE` or `PAIN`), measured `value`, `limit` | Implemented (A-12, A-13) |
 | `SafetyMonitor` | `session` | `SessionListener`; built with `(SafetyPauseHandler, Supplier<Exercise> currentExercise)`, in `SessionService` as `new SafetyMonitor(session, session::getCurrentExercise)`; `PAIN_CRITICAL_LIMIT = 7`; strictly greater checks; one call with every cause, heart rate first (D-12); keeps no state | Implemented (A-12, A-13) |
