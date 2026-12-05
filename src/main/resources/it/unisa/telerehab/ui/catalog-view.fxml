@@ -18,11 +18,11 @@
 <?import javafx.scene.layout.VBox?>
 
 <!--
-    Catalog tab (US-02..US-05, US-37..US-42): on the left the filter bar (district B-19,
-    excluded tags B-20, maximum intensity B-21), in the centre the table of the visible
-    exercises with New/Edit/Delete, on the right the details panel of the selected exercise
-    with its clinical tags and the controls to add (B-15) and remove (B-16) a tag. Tags are
-    shown as coloured chips (B-17, TagLabels and tags.css).
+    Catalog tab (US-02..US-05, US-37..US-43): on the left the filter bar (district B-19,
+    excluded tags B-20, maximum intensity B-21, Clear filters B-22), in the centre the table
+    of the visible exercises with New/Edit/Delete, on the right the details panel of the
+    selected exercise with its clinical tags and the controls to add (B-15) and remove (B-16)
+    a tag. Tags are shown as coloured chips (B-17, TagLabels and tags.css).
 -->
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="it.unisa.telerehab.ui.CatalogController">
@@ -55,6 +55,8 @@
             <MenuButton fx:id="excludeTagsButton" maxWidth="Infinity"/>
             <Label text="Max intensity" styleClass="strong"/>
             <Spinner fx:id="maxIntensitySpinner" maxWidth="Infinity"/>
+            <Button fx:id="clearFiltersButton" text="Clear filters" maxWidth="Infinity"
+                    onAction="#onClearFilters"/>
             <Separator/>
             <Label fx:id="visibleCountLabel" styleClass="muted" wrapText="true"/>
         </VBox>

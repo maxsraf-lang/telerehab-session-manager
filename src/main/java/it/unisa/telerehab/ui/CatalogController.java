@@ -41,16 +41,16 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 /**
- * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37..US-42).
+ * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37..US-43).
  * <p>
  * It shows the exercises of the shared {@link ExerciseCatalog} that the active filters let
  * through (district B-19, excluded tags B-20, maximum intensity B-21; D-16: the filters act on
- * this view, never on the catalog). It opens the exercise form in a modal window through the
- * shared {@link ViewLoader} for New and Edit (D-06), deletes with confirmation (D-10), and in
- * the details panel shows the selected exercise with its clinical tags, which the clinician can
- * add (B-15) and remove (B-16). Tags are shown as coloured chips in the table and in the details
- * panel (B-17). The table is refreshed when the tab opens and after every change of the catalog
- * or of the filters.
+ * this view, never on the catalog); "Clear filters" removes them all at once (B-22). It opens
+ * the exercise form in a modal window through the shared {@link ViewLoader} for New and Edit
+ * (D-06), deletes with confirmation (D-10), and in the details panel shows the selected
+ * exercise with its clinical tags, which the clinician can add (B-15) and remove (B-16). Tags
+ * are shown as coloured chips in the table and in the details panel (B-17). The table is
+ * refreshed when the tab opens and after every change of the catalog or of the filters.
  */
 public class CatalogController {
 
@@ -89,6 +89,7 @@ public class CatalogController {
     @FXML private ChoiceBox<DistrictChoice> districtChoice;
     @FXML private MenuButton excludeTagsButton;
     @FXML private Spinner<Integer> maxIntensitySpinner;
+    @FXML private Button clearFiltersButton;
     @FXML private Label visibleCountLabel;
     @FXML private Button editButton;
     @FXML private Button deleteButton;
@@ -317,6 +318,24 @@ public class CatalogController {
     }
 
     /**
+     * B-22 (US-43): removes every active filter and puts the filter bar back to its starting
+     * state: "All districts", no tag excluded, maximum intensity {@value Exercise#MAX_INTENSITY}.
+     * The table shows the whole catalog again, in catalog order.
+     */
+    @FXML
+    private void onClearFilters() {
+        districtChoice.setValue(DistrictChoice.ALL);
+        excludeTagBoxes.values().forEach(box -> box.setSelected(false));
+        maxIntensitySpinner.getValueFactory().setValue(Exercise.MAX_INTENSITY);
+        filters.clear();
+        districtFilter = null;
+        excludeTagsFilter = null;
+        maxIntensityFilter = null;
+        excludeTagsButton.setText(NO_EXCLUDED_TAGS_TEXT);
+        refresh();
+    }
+
+    /**
      * Runs a tag change on the catalog: on success refreshes the table (the same exercise stays
      * selected, so the details show the new tags); on refusal shows the catalog's message.
      */
@@ -353,7 +372,7 @@ public class CatalogController {
     /**
      * Reloads the table with the exercises the active filters let through, in catalog
      * (insertion) order, and selects again the exercise that was selected, if it is still
-     * visible. Called after every change of the catalog or of the filters (B-19).
+     * visible. Called after every change of the catalog or of the filters (B-19..B-22).
      */
     private void refresh() {
         Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();
@@ -363,6 +382,8 @@ public class CatalogController {
         exerciseTable.setPlaceholder(
                 new Label(all.isEmpty() ? EMPTY_CATALOG_MESSAGE : NO_MATCH_MESSAGE));
         visibleCountLabel.setText(String.format(VISIBLE_COUNT_FORMAT, visible.size(), all.size()));
+        // B-22: there is nothing to clear while no filter is active.
+        clearFiltersButton.setDisable(filters.isEmpty());
         // The edited exercise equals the old one (same id), so the table would not redraw its
         // row and would keep showing the old values: force every row to be redrawn.
         exerciseTable.refresh();
