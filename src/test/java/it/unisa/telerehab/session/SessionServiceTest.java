@@ -1,4 +1,4 @@
-ppackage it.unisa.telerehab.session;
+package it.unisa.telerehab.session;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
