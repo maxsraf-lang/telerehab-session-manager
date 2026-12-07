@@ -11,22 +11,23 @@ import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.telemetry.TelemetryProvider;
 
 /**
- * Execution of a single exercise with simulated telemetry (US-14, task D-12).
+ * Execution of a single exercise with simulated telemetry (US-14, tasks D-12 and D-16).
  * <p>
  * The session has no timer: every {@link #TICK_SECONDS} the Session Monitor calls {@link #tick()}
- * (D-14), so the tests call it directly and run without waiting. While the session runs, each tick
- * asks the {@link TelemetryProvider} for a new sample, moves the clock and notifies the
- * {@link SessionListener}s (Observer); when the simulated duration of the exercise is reached the
- * session goes to Completed.
+ * (D-14), so the tests call it directly and run without waiting. Each tick asks the
+ * {@link TelemetryProvider} for a new sample and notifies the {@link SessionListener}s (Observer).
+ * <p>
+ * <b>State pattern (D-16).</b> The session keeps its current {@link SessionState} and delegates
+ * every action to it: what each action does, and whether it is allowed, is written in the state
+ * classes, not in a {@code switch} here. The package-private methods ({@link #load},
+ * {@link #changeState}, {@link #sampleTelemetry}, {@link #advanceClock}, {@link #isExerciseOver})
+ * are the operations the states use on the session.
  * <p>
  * The session receives a factory of providers, so it never knows the simulator (Adapter, A-11):
  * {@code MainApp} gives a factory that builds a {@code MedsimTelemetryProvider} for the chosen
  * profile, the tests give one that returns a {@code FakeTelemetryProvider}.
- * <p>
- * Sprint 2 scope: Idle, Running and Completed. Pause, resume and stop (D-16..D-19) and the safety
- * pause (A-14) are added by the State pattern of D-16, which replaces the {@code state} field.
  */
-public final class ExerciseSession {
+public final class ExerciseSession implements SafetyPauseHandler {
 
     /** Simulated seconds of each tick; 1 simulated second = 1 real second (US-14, D-06). */
     public static final int TICK_SECONDS = 1;
@@ -35,12 +36,12 @@ public final class ExerciseSession {
     static final String EXERCISE_REQUIRED_MESSAGE = "The exercise to execute is required.";
     static final String PROFILE_REQUIRED_MESSAGE = "The clinical profile of the patient is required.";
     static final String LISTENER_REQUIRED_MESSAGE = "A session listener is required.";
-    static final String NOT_IDLE_MESSAGE = "A session can be started only once, from Idle; it is ";
+    static final String CAUSES_REQUIRED_MESSAGE = "The safety causes are required.";
 
     private final Function<ClinicalProfile, TelemetryProvider> providerFactory;
     private final List<SessionListener> listeners = new ArrayList<>();
 
-    private SessionStateType state = SessionStateType.IDLE;
+    private SessionState state = new IdleState();
     private Exercise currentExercise;
     private TelemetryProvider provider;
     private int elapsedSeconds;
@@ -76,35 +77,42 @@ public final class ExerciseSession {
     public void start(Exercise resolvedExercise, ClinicalProfile profile) {
         Objects.requireNonNull(resolvedExercise, EXERCISE_REQUIRED_MESSAGE);
         Objects.requireNonNull(profile, PROFILE_REQUIRED_MESSAGE);
-        if (state != SessionStateType.IDLE) {
-            throw new IllegalStateException(NOT_IDLE_MESSAGE + state);
-        }
-        currentExercise = resolvedExercise;
-        provider = providerFactory.apply(profile);
-        elapsedSeconds = 0;
-        changeState(SessionStateType.RUNNING);
+        state.start(this, resolvedExercise, profile);
     }
 
     /**
-     * One step of {@link #TICK_SECONDS}. In Running: asks the provider for a sample with the
-     * exercise intensity ({@code resting = false}), notifies it, moves the clock and, at the end
-     * of the exercise, goes to Completed. In any other state the tick is ignored.
+     * One step of {@link #TICK_SECONDS}. Running: a sample, the clock moves, and at the end of the
+     * exercise the session goes to Completed. In the other states the tick is ignored for now.
      */
     public void tick() {
-        if (state != SessionStateType.RUNNING) {
-            return;
-        }
-        TelemetrySample sample = provider.next(TICK_SECONDS, currentExercise.getIntensity(), false);
-        listeners.forEach(listener -> listener.onSample(sample));
-        elapsedSeconds += TICK_SECONDS;
-        if (elapsedSeconds >= currentExercise.getSimulatedDurationSeconds()) {
-            changeState(SessionStateType.COMPLETED);
-        }
+        state.tick(this);
     }
 
-    /** @return the current state, Idle before {@link #start} */
+    /**
+     * Pauses the session: Running to Paused, clock and telemetry frozen (US-16).
+     *
+     * @throws IllegalStateException if the session is not Running; the session is unchanged
+     */
+    public void pause() {
+        state.pause(this);
+    }
+
+    /**
+     * Request of a safety pause from the {@code SafetyMonitor} (A-12). The current state decides:
+     * every state ignores it, except Running, which goes to Safety-Paused (A-14).
+     *
+     * @param causes every exceeded limit of the last sample, not null
+     * @throws NullPointerException if {@code causes} is null
+     */
+    @Override
+    public void safetyPause(List<SafetyCause> causes) {
+        Objects.requireNonNull(causes, CAUSES_REQUIRED_MESSAGE);
+        state.safetyPause(this, causes);
+    }
+
+    /** @return the type of the current state, Idle before {@link #start} */
     public SessionStateType getState() {
-        return state;
+        return state.getType();
     }
 
     /** @return the exercise being executed, or null before {@link #start} */
@@ -112,8 +120,38 @@ public final class ExerciseSession {
         return currentExercise;
     }
 
-    private void changeState(SessionStateType newState) {
+    // Operations used by the states (package-private, State pattern).
+
+    /** Keeps the exercise and creates the telemetry provider for the profile; clock at 0. */
+    void load(Exercise exercise, ClinicalProfile profile) {
+        currentExercise = exercise;
+        provider = providerFactory.apply(profile);
+        elapsedSeconds = 0;
+    }
+
+    /** Enters a new state and tells the listeners. */
+    void changeState(SessionState newState) {
         state = newState;
-        listeners.forEach(listener -> listener.onStateChanged(newState));
+        listeners.forEach(listener -> listener.onStateChanged(newState.getType()));
+    }
+
+    /**
+     * Asks the provider for one tick of telemetry and sends the sample to the listeners.
+     *
+     * @param resting true when the patient is not working (Safety-Paused, A-14)
+     */
+    void sampleTelemetry(boolean resting) {
+        TelemetrySample sample = provider.next(TICK_SECONDS, currentExercise.getIntensity(), resting);
+        listeners.forEach(listener -> listener.onSample(sample));
+    }
+
+    /** Moves the clock of the current exercise by one tick. */
+    void advanceClock() {
+        elapsedSeconds += TICK_SECONDS;
+    }
+
+    /** @return true when the clock has reached the simulated duration of the exercise */
+    boolean isExerciseOver() {
+        return elapsedSeconds >= currentExercise.getSimulatedDurationSeconds();
     }
 }
