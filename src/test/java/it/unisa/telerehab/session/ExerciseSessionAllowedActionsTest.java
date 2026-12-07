@@ -12,7 +12,7 @@ import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.telemetry.FakeTelemetryProvider;
 
 /**
- * Tests of the actions the Session Monitor may offer in each state (D-17, US-16): the buttons
+ * Tests of the actions the Session Monitor may offer in each state (D-17, D-18): the buttons
  * are enabled with these answers, so they must agree with what the states allow.
  */
 class ExerciseSessionAllowedActionsTest {
@@ -50,15 +50,47 @@ class ExerciseSessionAllowedActionsTest {
     @Test
     void pauseIsNotAllowedAfterCompleted() {
         start();
-        for (int i = 0; i < DURATION_SECONDS; i++) {
-            session.tick();
-        }
+        completeTheExercise();
 
         assertFalse(session.canPause());
     }
 
+    @Test
+    void resumeIsNotAllowedBeforeStart() {
+        assertFalse(session.canResume());
+    }
+
+    @Test
+    void resumeIsNotAllowedWhileRunning() {
+        start();
+
+        assertFalse(session.canResume());
+    }
+
+    @Test
+    void resumeIsAllowedWhilePaused() {
+        start();
+        session.pause();
+
+        assertTrue(session.canResume());
+    }
+
+    @Test
+    void resumeIsNotAllowedAfterCompleted() {
+        start();
+        completeTheExercise();
+
+        assertFalse(session.canResume());
+    }
+
     private void start() {
         session.start(exercise(), ClinicalProfileType.CARDIAC_REHAB);
+    }
+
+    private void completeTheExercise() {
+        for (int i = 0; i < DURATION_SECONDS; i++) {
+            session.tick();
+        }
     }
 
     private static Exercise exercise() {

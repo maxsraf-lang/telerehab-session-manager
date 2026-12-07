@@ -10,8 +10,8 @@
 
 <!--
     Session Monitor (D-14, US-14, US-15): exercise, state, elapsed and remaining time (D-15) and
-    the four vital signs of the running session. Pause button (D-17), enabled only while
-    Running; Resume and Stop come with D-18 and D-19. Styles come from the common stylesheet telerehab.css (A-17, D-35).
+    the four vital signs of the running session. Pause (D-17) and Resume (D-18) buttons,
+    each enabled only when the session allows it; Stop comes with D-19. Styles come from the common stylesheet telerehab.css (A-17, D-35).
 -->
 <VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="it.unisa.telerehab.ui.SessionMonitorController"
@@ -59,6 +59,7 @@
 
     <HBox spacing="8" alignment="CENTER_RIGHT">
         <Button fx:id="pauseButton" text="Pause" onAction="#onPause"/>
+        <Button fx:id="resumeButton" text="Resume" onAction="#onResume"/>
     </HBox>
 
     <Label fx:id="messageLabel" styleClass="muted" wrapText="true"/>

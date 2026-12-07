@@ -48,6 +48,14 @@ public interface SessionState {
         throw notAllowed("resume");
     }
 
+    /**
+     * @return true if {@link #resume} is allowed in this state; the Session Monitor enables its
+     *         Resume button with it (D-18). A state that overrides {@code resume} overrides this too.
+     */
+    default boolean canResume() {
+        return false;
+    }
+
     /** Resumes after a safety pause, confirmed by the clinician (US-26, A-16). */
     default void confirmResume(ExerciseSession session) {
         throw notAllowed("confirmResume");

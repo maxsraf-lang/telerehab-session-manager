@@ -25,8 +25,9 @@ import javafx.util.Duration;
  * finished. The window cannot be closed while the session is in progress, otherwise nothing
  * would tick it any more (the Stop button comes with D-19).
  * <p>
- * The Pause button is enabled only when the session allows it (D-17): the controller asks the
- * session at every change of state, so the rule stays in the state classes.
+ * The Pause (D-17) and Resume (D-18) buttons are enabled only when the session allows their
+ * action: the controller asks the session at every change of state, so the rule stays in the
+ * state classes.
  */
 public class SessionMonitorController implements SessionListener {
 
@@ -46,6 +47,7 @@ public class SessionMonitorController implements SessionListener {
     @FXML private Label painValue;
     @FXML private Label messageLabel;
     @FXML private Button pauseButton;
+    @FXML private Button resumeButton;
 
     private ExerciseSession session;
     private Timeline ticker;
@@ -107,9 +109,15 @@ public class SessionMonitorController implements SessionListener {
         session.pause();
     }
 
+    @FXML
+    private void onResume() {
+        session.resume();
+    }
+
     /** Enables each button only when the session allows its action. */
     private void updateButtons() {
         pauseButton.setDisable(!session.canPause());
+        resumeButton.setDisable(!session.canResume());
     }
 
     /** Keeps the window open while the session is in progress, and says why (feedback). */

@@ -11,7 +11,7 @@ import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.telemetry.TelemetryProvider;
 
 /**
- * Execution of a single exercise with simulated telemetry (US-14, US-15, tasks D-12, D-15, D-16).
+ * Execution of a single exercise with simulated telemetry (US-14..US-17, tasks D-12, D-15..D-18).
  * <p>
  * The session has no timer: every {@link #TICK_SECONDS} the Session Monitor calls {@link #tick()}
  * (D-14), so the tests call it directly and run without waiting. Each tick asks the
@@ -102,6 +102,21 @@ public final class ExerciseSession implements SafetyPauseHandler {
     /** @return true if {@link #pause} is allowed now, that is while Running (D-17) */
     public boolean canPause() {
         return state.canPause();
+    }
+
+    /**
+     * Resumes a paused session: Paused to Running (US-17). The clock continues from the value it
+     * had when the session was paused.
+     *
+     * @throws IllegalStateException if the session is not Paused; the session is unchanged
+     */
+    public void resume() {
+        state.resume(this);
+    }
+
+    /** @return true if {@link #resume} is allowed now, that is while Paused (D-18) */
+    public boolean canResume() {
+        return state.canResume();
     }
 
     /**
