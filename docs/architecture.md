@@ -140,7 +140,29 @@ exercise at a time; whole protocols (US-20) come in Sprint 3 (D-34).
   call `tick()` directly and run without waiting.
 - **State pattern.** `ExerciseSession` keeps a `SessionState` object and delegates every action to
   it (no `switch` on the state). Each state accepts only the actions allowed in that state; the
-  others throw `IllegalStateException`. The UI enables its buttons from `onStateChanged`.
+  others throw `IllegalStateException`. Next to each allowed action the state also answers
+  `canPause()`, `canResume()`, `canStop()` (default `false`, overridden in the same class as the
+  action), so the rule "which action is allowed where" is written only in the state classes.
+- **Start and monitor (D-13, D-14).** The "Start session" button of the Catalog tab opens the Start
+  dialog (`StartSessionController`) for the selected exercise; the clinician picks the clinical
+  profile from the `ClinicalProfileRegistry` (D-06). If a session is already in progress
+  (`SessionService.isSessionInProgress()`) the dialog shows a message and starts nothing; otherwise
+  it starts the session through the `SessionService` and opens the Session Monitor in its own
+  window, owned by the main window so it always stays in front of it. The Session Monitor
+  (`SessionMonitorController`) is a `SessionListener` (Observer): it shows the vital signs, the
+  state and the time, and its `Timeline` stops when the state is finished
+  (`SessionStateType.isFinished()`: Completed or Stopped).
+- **Time (D-15, D-07).** The clock (`elapsedSeconds`) is kept by `ExerciseSession`, not by the
+  states, so it survives a change of state: after Pause and Resume it continues from the paused
+  value (D-18). `advanceClock()` notifies `onTimeChanged(elapsed, remaining)`; the monitor shows
+  both as "mm:ss" with `DurationText.minutesSeconds`, the same class that formats the protocol total
+  time (C-24).
+- **Buttons (D-17..D-19).** The monitor has Pause, Resume and Stop; at every `onStateChanged` it
+  enables each button with `canPause()`, `canResume()`, `canStop()` of the session, so the
+  controller has no `if` on the state. Stop asks for confirmation (Cancel: the session continues,
+  D-09); closing the window while the session is in progress asks the same confirmation, because
+  without the window nothing would tick the session. The session keeps running while the dialog is
+  open, so after OK the monitor stops it only if `canStop()` is still true.
 
 ```mermaid
 stateDiagram-v2
@@ -259,10 +281,10 @@ interfaces) and then marked "Agreed".
 | `TelemetryProvider` | `telemetry` | `TelemetrySample next(int deltaSeconds, int intensity, boolean resting)`, `void reset()`; `FakeTelemetryProvider` in the test sources | Implemented (A-10) |
 | `MedsimTelemetryProvider` | `telemetry` | Adapter of `PatientTelemetrySimulator`, built from a `ClinicalProfile` and a seed | Implemented (A-11) |
 | `SessionListener` | `session` | `onSample(TelemetrySample sample)`, `onStateChanged(SessionStateType state)`, `onTimeChanged(int elapsedSeconds, int remainingSeconds)`; the current exercise is read from the session. `onExerciseChanged` is added in Sprint 3 with whole protocols. The methods are `default` and empty, so a listener implements only what it needs (`SessionHistory` and the Protocols tab use only `onStateChanged`); implementations always write `@Override` | Implemented (D-11, agreed by Christian and Filippo) |
-| `SessionStateType` | `session` | Enum `IDLE`, `RUNNING`, `PAUSED`, `SAFETY_PAUSED`, `COMPLETED`, `STOPPED` with a display name ("Safety-Paused"), used by listeners and UI | Implemented (D-11) |
+| `SessionStateType` | `session` | Enum `IDLE`, `RUNNING`, `PAUSED`, `SAFETY_PAUSED`, `COMPLETED`, `STOPPED` with a display name ("Safety-Paused"), used by listeners and UI; `isFinished()` is true for `COMPLETED` and `STOPPED` | Implemented (D-11, D-14) |
 | `SessionService` | `session` | Created once in `MainApp` with the provider factory; `start(resolvedExercise, profile)` creates a new `ExerciseSession`, attaches the permanent listeners (`addListener`) and one new listener per session from each factory (`addPerSessionListener(Function<ExerciseSession, SessionListener>)`, for the `SafetyMonitor`) before starting it; only one session at a time (a start while one is in progress throws `IllegalStateException`); `getCurrentSession()`, `isSessionInProgress()`. The Start dialog receives the `SessionService` | Implemented (C-28) |
-| `SessionState` | `session` | Interface of the State pattern; every method receives the session: `start(session, exercise, profile)`, `pause`, `resume`, `confirmResume`, `stop`, `tick`, `safetyPause(session, causes)`, `getType()`. Default methods: a not allowed action throws `IllegalStateException` (`NOT_ALLOWED_MESSAGE`), `tick` and `safetyPause` are ignored, so a state overrides only what it allows. States: `IdleState`, `RunningState` (`tick`, `pause`), `PausedState`, `CompletedState` (package-private) | Implemented (D-16); `StoppedState` with D-19, `SafetyPausedState` and the `safetyPause` override in `RunningState` with A-14 |
-| `ExerciseSession` | `session` | Built with a `Function<ClinicalProfile, TelemetryProvider>`; delegates to its `SessionState`: `start(Exercise resolvedExercise, ClinicalProfile profile)`, `tick()`, `pause()`, `safetyPause(causes)`; `getState()`, `getCurrentExercise()`, `addListener`; constant `TICK_SECONDS = 1`. Operations used by the states (package-private): `load`, `changeState`, `sampleTelemetry(resting)`, `advanceClock`, `isExerciseOver` | Implemented (D-12, D-16); `resume` (D-18), `stop` (D-19), `confirmResume` and `getSafetyCauses` (A-14..A-16) to add |
+| `SessionState` | `session` | Interface of the State pattern; every method receives the session: `start(session, exercise, profile)`, `pause`, `resume`, `confirmResume`, `stop`, `tick`, `safetyPause(session, causes)`, `getType()`. Default methods: a not allowed action throws `IllegalStateException` (`NOT_ALLOWED_MESSAGE`), `tick` and `safetyPause` are ignored, so a state overrides only what it allows. `canPause()`, `canResume()`, `canStop()` (default `false`) say whether the action is allowed, so the monitor enables its buttons from the state. States (package-private): `IdleState` (`start`), `RunningState` (`tick`, `pause`, `stop`), `PausedState` (`resume`, `stop`), `CompletedState`, `StoppedState` (final, defaults only); each `canX()` is overridden in the state that overrides the action | Implemented (D-16..D-19); `SafetyPausedState` (with `stop`/`canStop` and `confirmResume`) and the `safetyPause` override in `RunningState` with A-14..A-16 |
+| `ExerciseSession` | `session` | Built with a `Function<ClinicalProfile, TelemetryProvider>`; delegates to its `SessionState`: `start(Exercise resolvedExercise, ClinicalProfile profile)`, `tick()`, `pause()`, `resume()`, `stop()`, `safetyPause(causes)`, `canPause()`, `canResume()`, `canStop()`; `getState()`, `getCurrentExercise()`, `getElapsedSeconds()`, `getRemainingSeconds()` (0 before start), `addListener`; constant `TICK_SECONDS = 1`. Operations used by the states (package-private): `load`, `changeState`, `sampleTelemetry(resting)`, `advanceClock` (also notifies `onTimeChanged`), `isExerciseOver` | Implemented (D-12, D-15..D-19); `confirmResume` and `getSafetyCauses` (A-14..A-16) to add |
 | `SafetyPauseHandler` | `session` | `void safetyPause(List<SafetyCause> causes)`; implemented by `ExerciseSession`, which delegates to the current state: ignored everywhere except Running | Implemented (A-12); `ExerciseSession` implements it (D-16); the Running override comes with A-14 |
 | `SafetyCause` | `session` | Immutable record: `type` (`HEART_RATE` or `PAIN`), measured `value`, `limit` | Implemented (A-12, A-13) |
 | `SafetyMonitor` | `session` | `SessionListener`; built with `(SafetyPauseHandler, Supplier<Exercise> currentExercise)`, attached in `MainApp` with `sessionService.addPerSessionListener(s -> new SafetyMonitor(s, s::getCurrentExercise))` once `ExerciseSession` implements `SafetyPauseHandler` (A-14); `PAIN_CRITICAL_LIMIT = 7`; strictly greater checks; one call with every cause, heart rate first (D-12); keeps no state | Implemented (A-12, A-13) |
@@ -272,6 +294,7 @@ interfaces) and then marked "Agreed".
 | `CommandHistory` | `command` | `execute(command)`, `undo()`, `redo()`, `canUndo()`, `canRedo()`, `describeLastChange(names)` | Implemented (C-11, C-14, C-22) |
 | `ExerciseFilter` | `service` | `boolean isShown(Exercise exercise)`; `CompositeFilter` keeps the active filters in AND (`add`, `remove`, `clear`) | Implemented (B-18..B-22) |
 | `SessionRecord`, `SessionOutcome`, `SessionHistory` | `model`, `service` | `record SessionRecord(name, endedAt, outcome)`, `SessionOutcome` `COMPLETED` or `STOPPED`; `SessionHistory(Supplier<String> currentSessionName, Clock clock)` is a `SessionListener`, `getRecords()`; history kept in memory (D-17) | Implemented (C-18) |
+| `DurationText` | `ui` | Texts of a duration, without JavaFX: `aboutMinutes(seconds)` "about 18 min" (protocol total, C-24), `minutesSeconds(seconds)` "01:05" (session time, D-15); one constant `SECONDS_PER_MINUTE` | Implemented (C-24, D-15) |
 | `SessionActivity` | `service` | `SessionListener`; `isSessionInProgress()` (Running, Paused, Safety-Paused), `addChangeListener(Runnable)` | Implemented (C-17) |
 | `ParameterOverrides`, `ExerciseItem.withOverrides`, `ExerciseItem.resolve`, `TherapyProtocol.setOverrides`, `EditItemParametersCommand` | `model`, `command` | Immutable value with optional `durationSeconds`, `targetRepetitions`, `intensity` (`none()` = no override), validated with the constants of `Exercise`; effective exercise built with the Builder; undoable edit (section 2, D-05) | Implemented, stretch goal (C-25..C-27, D-36) |
 
@@ -337,9 +360,9 @@ checked in the code and in the tests.
 
 | ID | Stories | Decision | Status | Where it is enforced |
 | --- | --- | --- | --- | --- |
-| D-06 | US-14 | A single exercise asks for the profile at start; 1 simulated second = 1 real second; repetitions last 3 s | Proposed | Start dialog (D-13 task); duration in `ExerciseSession` |
-| D-07 | US-15 | Elapsed and remaining time refer to the current exercise | Proposed | `ExerciseSession`, `onTimeChanged` |
-| D-09 | US-19 | Stop asks for confirmation; the session is recorded as Stopped | Proposed | Session Monitor dialog; `SessionHistory` (C-18) |
+| D-06 | US-14 | A single exercise asks for the profile at start; 1 simulated second = 1 real second; repetitions last 3 s | Proposed | Profile `ChoiceBox` of the Start dialog (`StartSessionController`, D-13); `ExerciseSession.TICK_SECONDS`; `Exercise.getSimulatedDurationSeconds()` |
+| D-07 | US-15 | Elapsed and remaining time refer to the current exercise | Proposed | `ExerciseSession.getElapsedSeconds()`, `getRemainingSeconds()`, `onTimeChanged` from `advanceClock` (D-15); "mm:ss" in the Session Monitor |
+| D-09 | US-19 | Stop asks for confirmation; the session is recorded as Stopped | Proposed | Confirmation of the Session Monitor (Stop button and window close; Cancel: the session continues); `StoppedState` (D-19); `SessionHistory` (C-18) |
 | D-12 | US-24, US-25 | Safety pause on strictly greater; `PAIN_CRITICAL_LIMIT = 7`; telemetry continues with `resting = true`; one alert lists all causes | Proposed | `SafetyMonitor`, `SafetyPausedState`, alert dialog (A-12..A-15) |
 | D-13 | US-28 | One undo history per protocol; undo and redo disabled while a session is running | Proposed | `CommandHistory` (C-11), `ProtocolService.historyOf` (C-13), `SessionActivity` read by the Protocols tab (C-17) |
 | D-16 | US-40..US-44 | Filters act on the catalog view; contraindication = tags to exclude; Generate uses the visible exercises in catalog order | Proposed | `ExerciseFilter`, `CompositeFilter`, catalog controller (B-18..B-23) |
