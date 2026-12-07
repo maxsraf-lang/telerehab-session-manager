@@ -158,6 +158,15 @@ public final class ExerciseSession implements SafetyPauseHandler {
         return currentExercise;
     }
 
+    
+    /**
+     * @return the causes of the safety pause in progress, read by the alert (A-15); empty unless
+     *         the session is Safety-Paused
+     */
+    public List<SafetyCause> getSafetyCauses() {
+        return state.getSafetyCauses();
+    }
+
     /** @return seconds done of the current exercise; 0 before {@link #start} (D-15) */
     public int getElapsedSeconds() {
         return elapsedSeconds;

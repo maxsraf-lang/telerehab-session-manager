@@ -1,10 +1,13 @@
 package it.unisa.telerehab.app;
 
+import java.time.Clock;
+
 import edu.unisa.medsim.ClinicalProfileRegistry;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
 import it.unisa.telerehab.service.SessionActivity;
 import it.unisa.telerehab.service.SessionHistory;
+import it.unisa.telerehab.session.SafetyMonitor;
 import it.unisa.telerehab.session.SessionService;
 import it.unisa.telerehab.telemetry.MedsimTelemetryProvider;
 import it.unisa.telerehab.ui.CatalogController;
@@ -14,20 +17,10 @@ import it.unisa.telerehab.ui.ProtocolsController;
 import it.unisa.telerehab.ui.SessionMonitorController;
 import it.unisa.telerehab.ui.StartSessionController;
 import it.unisa.telerehab.ui.ViewLoader;
-import java.time.Clock;
 import javafx.application.Application;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
-
-/**
- * JavaFX entry point of the Telerehab Session Manager.
- *
- * <p>It creates <b>one</b> instance of each service, registers in the {@link ControllerFactory}
- * how to create each controller with those services, and opens the main window (D-01). Every
- * controller receives the same instances (D-02, D-21), so a change made in one tab is visible in
- * the others.</p>
- */
 public class MainApp extends Application {
 
     private static final String MAIN_VIEW = "main-view.fxml";
@@ -74,6 +67,12 @@ public class MainApp extends Application {
                         .orElse(UNKNOWN_SESSION_NAME),
                 Clock.systemDefaultZone());
         sessionService.addListener(sessionHistory);
+
+        // A-14 (US-24, US-25, D-12): every session gets its own SafetyMonitor, which reads the
+        // current exercise and asks that session for the safety pause.
+        sessionService.addPerSessionListener(
+                session -> new SafetyMonitor(session, session::getCurrentExercise));
+
         // One line per controller: which shared services it receives (D-21).
         controllerFactory
                 .register(CatalogController.class,

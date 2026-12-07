@@ -81,7 +81,15 @@ public interface SessionState {
     /** A safety cause reported by the {@code SafetyMonitor}; ignored unless Running (A-14). */
     default void safetyPause(ExerciseSession session, List<SafetyCause> causes) {
     }
-
+    
+    /**
+     * @return the causes of the current safety pause, shown by the alert (A-15); empty in every
+     *         state except Safety-Paused
+     */
+    default List<SafetyCause> getSafetyCauses() {
+        return List.of();
+    }
+    
     private IllegalStateException notAllowed(String action) {
         return new IllegalStateException(NOT_ALLOWED_MESSAGE + action + " in " + getType());
     }
