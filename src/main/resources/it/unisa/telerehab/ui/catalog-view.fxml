@@ -20,7 +20,8 @@
 <!--
     Catalog tab (US-02..US-05, US-37..US-44): on the left the filter bar (district B-19,
     excluded tags B-20, maximum intensity B-21, Clear filters B-22, Generate protocol B-23),
-    in the centre the table of the visible exercises with New/Edit/Delete, on the right the
+    in the centre the table of the visible exercises with New/Edit/Delete and Start session
+    (D-13), on the right the
     details panel of the selected exercise with its clinical tags and the controls to add
     (B-15) and remove (B-16) a tag. Tags are shown as coloured chips (B-17, TagLabels and
     tags.css).
@@ -41,6 +42,7 @@
             <Button text="New exercise" styleClass="button-primary" onAction="#onNewExercise"/>
             <Button fx:id="editButton" text="Edit" onAction="#onEditExercise"/>
             <Button fx:id="deleteButton" text="Delete" styleClass="button-danger" onAction="#onDeleteExercise"/>
+            <Button fx:id="startSessionButton" text="Start session" onAction="#onStartSession"/>
         </HBox>
     </top>
 

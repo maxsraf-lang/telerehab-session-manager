@@ -76,6 +76,8 @@ public class CatalogController {
     static final String NO_EXCLUDED_TAGS_TEXT = "None";
     static final String EXCLUDED_TAGS_SEPARATOR = ", ";
     static final String PROTOCOL_FORM_VIEW = "protocol-form-view.fxml";
+    static final String START_SESSION_VIEW = "start-session-view.fxml";
+    static final String START_SESSION_WINDOW_TITLE = "Start session";
     static final String GENERATE_PROTOCOL_WINDOW_TITLE = "Generate protocol";
     static final String PROTOCOL_GENERATED_HEADER = "Protocol generated";
     static final String PROTOCOL_GENERATED_FORMAT =
@@ -102,6 +104,7 @@ public class CatalogController {
     @FXML private Button generateProtocolButton;
     @FXML private Button editButton;
     @FXML private Button deleteButton;
+    @FXML private Button startSessionButton;
     @FXML private TableView<Exercise> exerciseTable;
     @FXML private TableColumn<Exercise, String> nameColumn;
     @FXML private TableColumn<Exercise, String> districtColumn;
@@ -168,6 +171,8 @@ public class CatalogController {
         editButton.disableProperty().bind(
                 exerciseTable.getSelectionModel().selectedItemProperty().isNull());
         deleteButton.disableProperty().bind(editButton.disableProperty());
+        // D-13 (US-14): a session is started for the selected exercise.
+        startSessionButton.disableProperty().bind(editButton.disableProperty());
         // B-15, B-16: Add needs an exercise and a tag to add; Remove needs a tag selected in the
         // list of the exercise's tags. Selecting another exercise clears the previous message.
         tagList.setPlaceholder(new Label(NO_TAGS_MESSAGE));
@@ -231,6 +236,18 @@ public class CatalogController {
      * changes. If protocols use the exercise the catalog refuses (D-02, D-09) and its message,
      * which lists those protocols, is shown as it is.
      */
+    /**
+     * D-13 (US-14): opens the Start dialog for the selected exercise; the dialog starts the
+     * session and opens the Session Monitor.
+     */
+    @FXML
+    private void onStartSession() {
+        Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();
+        ViewLoader.LoadedView<StartSessionController> dialog = viewLoader.load(START_SESSION_VIEW);
+        dialog.controller().prepare(selected);
+        showModal(START_SESSION_WINDOW_TITLE, dialog.root());
+    }
+
     @FXML
     private void onDeleteExercise() {
         Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();

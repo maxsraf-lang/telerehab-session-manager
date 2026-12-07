@@ -12,6 +12,7 @@ import it.unisa.telerehab.ui.ExerciseFormController;
 import it.unisa.telerehab.ui.ProtocolFormController;
 import it.unisa.telerehab.ui.ProtocolsController;
 import it.unisa.telerehab.ui.SessionMonitorController;
+import it.unisa.telerehab.ui.StartSessionController;
 import it.unisa.telerehab.ui.ViewLoader;
 import java.time.Clock;
 import javafx.application.Application;
@@ -84,6 +85,9 @@ public class MainApp extends Application {
                                 sessionActivity))
                 .register(ProtocolFormController.class,
                         () -> new ProtocolFormController(protocolService, profileRegistry))
+                .register(StartSessionController.class,
+                        () -> new StartSessionController(sessionService, profileRegistry,
+                                viewLoader))
                 .register(SessionMonitorController.class, SessionMonitorController::new);
         return viewLoader;
     }
