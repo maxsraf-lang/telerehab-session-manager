@@ -115,3 +115,15 @@
     -fx-padding: 2 8 2 8;
     -fx-font-size: 11px;
 }
+
+
+/* ---------- Safety pause alert (A-15): orange, the colour reserved for safety ---------- */
+
+.safety-alert .header-panel {
+    -fx-background-color: -tr-danger-soft;
+}
+
+.safety-alert .header-panel .label {
+    -fx-text-fill: -tr-danger;
+    -fx-font-weight: bold;
+}

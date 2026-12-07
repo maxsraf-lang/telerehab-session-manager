@@ -6,6 +6,8 @@ import java.net.URL;
 
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
+import javafx.scene.control.Dialog;
+import javafx.scene.layout.Region;
 import javafx.util.Callback;
 
 /**
@@ -63,6 +65,19 @@ public final class ViewLoader {
         } catch (IOException e) {
             throw new UncheckedIOException(VIEW_NOT_LOADED_MESSAGE + fxmlFileName, e);
         }
+    }
+
+    /**
+     * Prepares a dialog created in code, such as an {@code Alert}: it does not pass through
+     * {@link #load} and is shown in a scene of its own, so it gets the common stylesheet here
+     * (D-35, A-15). Its minimum height follows its content, otherwise JavaFX cuts long texts
+     * with "...".
+     *
+     * @param dialog the dialog to prepare, not null
+     */
+    public static void style(Dialog<?> dialog) {
+        dialog.getDialogPane().getStylesheets().add(stylesheetUrl());
+        dialog.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
     }
 
     // A-17

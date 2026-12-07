@@ -32,8 +32,9 @@ import javafx.util.Duration;
  * Closing the window while the session is in progress asks the same confirmation, because
  * without the window nothing would tick the session any more.
  * <p>
- * After a safety pause, Resume is enabled too, but it asks the clinician to confirm and then
- * calls {@code confirmResume()} instead of {@code resume()} (US-26, A-16).
+ * When the session enters Safety-Paused, an alert lists every cause with its value and limit
+ * (US-24, US-25, A-15). After a safety pause, Resume is enabled too, but it asks the clinician
+ * to confirm and then calls {@code confirmResume()} instead of {@code resume()} (US-26, A-16).
  */
 public class SessionMonitorController implements SessionListener {
 
@@ -46,6 +47,8 @@ public class SessionMonitorController implements SessionListener {
     static final String SAFETY_RESUME_QUESTION = "Resume the exercise?";
     static final String SAFETY_RESUME_WARNING = "Check the patient before resuming. If a limit is "
             + "still exceeded, the session pauses again.";
+    /** Style class of the safety pause alert in telerehab.css (orange header, A-15). */
+    static final String SAFETY_ALERT_STYLE = "safety-alert";
 
     @FXML private Label exerciseNameLabel;
     @FXML private Label stateLabel;
@@ -110,6 +113,9 @@ public class SessionMonitorController implements SessionListener {
         if (state.isFinished()) {
             ticker.stop();
         }
+        if (state == SessionStateType.SAFETY_PAUSED) {
+            showSafetyAlert();
+        }
     }
 
     @FXML
@@ -172,6 +178,24 @@ public class SessionMonitorController implements SessionListener {
         }
     }
 
+    /**
+     * Shows every cause of the safety pause with its value and limit (US-24, US-25, A-15).
+     * <p>
+     * This runs inside a tick of the {@link Timeline}, where JavaFX does not allow
+     * {@code showAndWait}: the alert is opened with {@code show}, which does not block, and it is
+     * modal, so the clinician reads it before using Resume or Stop.
+     */
+    private void showSafetyAlert() {
+        Alert alert = new Alert(Alert.AlertType.WARNING);
+        alert.initOwner(stateLabel.getScene().getWindow());
+        alert.setTitle(SafetyAlertText.TITLE);
+        alert.setHeaderText(SafetyAlertText.HEADER);
+        alert.setContentText(SafetyAlertText.content(session.getSafetyCauses()));
+        ViewLoader.style(alert);
+        alert.getDialogPane().getStyleClass().add(SAFETY_ALERT_STYLE);
+        alert.show();
+    }
+
     /** @return true if the clinician confirms the Stop; Cancel or closing the dialog: false */
     private boolean confirmStop() {
         Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
@@ -179,6 +203,7 @@ public class SessionMonitorController implements SessionListener {
         confirmation.setTitle(STOP_TITLE);
         confirmation.setHeaderText(STOP_QUESTION);
         confirmation.setContentText(STOP_WARNING);
+        ViewLoader.style(confirmation);
         return confirmation.showAndWait().filter(ButtonType.OK::equals).isPresent();
     }
 
@@ -192,6 +217,7 @@ public class SessionMonitorController implements SessionListener {
         confirmation.setTitle(SAFETY_RESUME_TITLE);
         confirmation.setHeaderText(SAFETY_RESUME_QUESTION);
         confirmation.setContentText(SAFETY_RESUME_WARNING);
+        ViewLoader.style(confirmation);
         return confirmation.showAndWait().filter(ButtonType.OK::equals).isPresent();
     }
 }
