@@ -61,6 +61,16 @@ public interface SessionState {
         throw notAllowed("confirmResume");
     }
 
+    /**
+     * @return true if {@link #confirmResume} is allowed in this state; the Session Monitor enables
+     *         its Resume button with {@code canResume() || canConfirmResume()} and, in this case,
+     *         asks for confirmation first (US-26, A-16). A state that overrides
+     *         {@code confirmResume} overrides this too.
+     */
+    default boolean canConfirmResume() {
+        return false;
+    }
+
     /** Stops the session; allowed in Running, Paused and Safety-Paused (US-19, D-19). */
     default void stop(ExerciseSession session) {
         throw notAllowed("stop");
@@ -89,7 +99,7 @@ public interface SessionState {
     default List<SafetyCause> getSafetyCauses() {
         return List.of();
     }
-    
+
     private IllegalStateException notAllowed(String action) {
         return new IllegalStateException(NOT_ALLOWED_MESSAGE + action + " in " + getType());
     }

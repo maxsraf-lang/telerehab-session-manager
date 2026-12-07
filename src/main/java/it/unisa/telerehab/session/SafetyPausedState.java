@@ -10,9 +10,10 @@ import java.util.List;
  * by the alert (A-15).
  * <p>
  * {@code safetyPause} keeps the default behaviour and is ignored: while Safety-Paused the
- * monitor may still report causes, but no second alert is opened. {@code resume} is not allowed
- * (default): the clinician must confirm with {@code confirmResume} (A-16). {@code stop} is
- * allowed, as in Running and Paused (US-19, US-26).
+ * monitor may still report causes, but no second alert is opened. A plain {@code resume} is not
+ * allowed (default): the clinician must confirm, and {@code confirmResume} goes back to Running,
+ * with the clock continuing from where it stopped (US-26). {@code stop} is allowed, as in
+ * Running and Paused (US-19, US-26).
  */
 final class SafetyPausedState implements SessionState {
 
@@ -34,6 +35,16 @@ final class SafetyPausedState implements SessionState {
     @Override
     public void tick(ExerciseSession session) {
         session.sampleTelemetry(true);
+    }
+
+    @Override
+    public void confirmResume(ExerciseSession session) {
+        session.changeState(new RunningState());
+    }
+
+    @Override
+    public boolean canConfirmResume() {
+        return true;
     }
 
     @Override

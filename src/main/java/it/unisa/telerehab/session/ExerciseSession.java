@@ -119,6 +119,25 @@ public final class ExerciseSession implements SafetyPauseHandler {
         return state.canResume();
     }
 
+    
+    /**
+     * Resumes after a safety pause, once the clinician has confirmed: Safety-Paused to Running
+     * (US-26, A-16). The clock continues from the value it had when the safety pause began; if
+     * a limit is still exceeded, the next sample opens a new safety pause.
+     *
+     * @throws IllegalStateException if the session is not Safety-Paused; the session is unchanged
+     */
+    public void confirmResume() {
+        state.confirmResume(this);
+    }
+
+    /**
+     * @return true if {@link #confirmResume} is allowed now, that is while Safety-Paused (A-16)
+     */
+    public boolean canConfirmResume() {
+        return state.canConfirmResume();
+    }
+
     /**
      * Stops the session before its end: Running, Paused or Safety-Paused to Stopped (US-19).
      * The exercise cannot be resumed afterwards.

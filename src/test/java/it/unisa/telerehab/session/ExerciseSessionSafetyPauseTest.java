@@ -16,9 +16,9 @@ import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.telemetry.FakeTelemetryProvider;
 
 /**
- * Safety pause of the session (A-14, US-24, US-25, D-12): the SafetyMonitor is registered as in
- * MainApp and the FakeTelemetryProvider gives the samples, so the whole chain
- * sample -> monitor -> Running -> Safety-Paused is tested without JavaFX.
+ * Safety pause of the session (A-14, A-16, US-24, US-25, US-26, D-12): the SafetyMonitor is
+ * registered as in MainApp and the FakeTelemetryProvider gives the samples, so the whole chain
+ * sample -> monitor -> Running -> Safety-Paused -> Running/Stopped is tested without JavaFX.
  */
 class ExerciseSessionSafetyPauseTest {
 
@@ -32,7 +32,7 @@ class ExerciseSessionSafetyPauseTest {
     private FakeTelemetryProvider provider;
     private ExerciseSession session;
 
-    // ---------- Entering Safety-Paused ----------
+    // ---------- Entering Safety-Paused (A-14) ----------
 
     @Test
     void safeSamplesKeepTheSessionRunning() {
@@ -67,7 +67,7 @@ class ExerciseSessionSafetyPauseTest {
                 session.getSafetyCauses());
     }
 
-    // ---------- While Safety-Paused ----------
+    // ---------- While Safety-Paused (A-14) ----------
 
     @Test
     void telemetryContinuesAtRestAndTheClockIsFrozen() {
@@ -112,7 +112,61 @@ class ExerciseSessionSafetyPauseTest {
         assertEquals(DURATION_SECONDS - 1, session.getElapsedSeconds());
     }
 
-    // ---------- Leaving Safety-Paused ----------
+    // ---------- Leaving Safety-Paused (A-16) ----------
+
+    @Test
+    void plainResumeIsNotAllowed() {
+        startWith(HR_TOO_HIGH);
+        session.tick();
+
+        assertFalse(session.canResume());
+        assertThrows(IllegalStateException.class, session::resume);
+        assertEquals(SessionStateType.SAFETY_PAUSED, session.getState());
+    }
+
+    @Test
+    void confirmResumeGoesBackToRunningAndTheClockContinues() {
+        provider = new FakeTelemetryProvider(SAFE, HR_TOO_HIGH, SAFE);
+        start();
+        session.tick();
+        session.tick();
+
+        assertTrue(session.canConfirmResume());
+        session.confirmResume();
+        session.tick();
+
+        assertEquals(SessionStateType.RUNNING, session.getState());
+        assertEquals(2, session.getElapsedSeconds(),
+                "US-26: the clock continues from the value it had (1), not from 0");
+        assertTrue(session.getSafetyCauses().isEmpty());
+    }
+
+    @Test
+    void aLimitStillExceededAfterTheResumeOpensANewSafetyPause() {
+        startWith(HR_TOO_HIGH);
+        session.tick();
+
+        session.confirmResume();
+        session.tick();
+
+        assertEquals(SessionStateType.SAFETY_PAUSED, session.getState());
+        assertEquals(List.of(SessionStateType.RUNNING, SessionStateType.SAFETY_PAUSED,
+                SessionStateType.RUNNING, SessionStateType.SAFETY_PAUSED), states);
+    }
+
+    @Test
+    void confirmResumeIsNotAllowedOutsideSafetyPaused() {
+        startWith(SAFE);
+
+        assertFalse(session.canConfirmResume());
+        assertThrows(IllegalStateException.class, session::confirmResume);
+
+        session.pause();
+
+        assertFalse(session.canConfirmResume());
+        assertThrows(IllegalStateException.class, session::confirmResume);
+        assertEquals(SessionStateType.PAUSED, session.getState());
+    }
 
     @Test
     void stopIsAllowedAndGoesToStopped() {
@@ -124,16 +178,6 @@ class ExerciseSessionSafetyPauseTest {
 
         assertEquals(SessionStateType.STOPPED, session.getState());
         assertTrue(session.getSafetyCauses().isEmpty());
-    }
-
-    @Test
-    void plainResumeIsNotAllowed() {
-        startWith(HR_TOO_HIGH);
-        session.tick();
-
-        assertFalse(session.canResume());
-        assertThrows(IllegalStateException.class, session::resume);
-        assertEquals(SessionStateType.SAFETY_PAUSED, session.getState());
     }
 
     // ---------- Helpers ----------

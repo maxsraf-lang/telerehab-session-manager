@@ -31,6 +31,9 @@ import javafx.util.Duration;
  * stays in the state classes. Stop asks for confirmation; Cancel leaves the session as it is.
  * Closing the window while the session is in progress asks the same confirmation, because
  * without the window nothing would tick the session any more.
+ * <p>
+ * After a safety pause, Resume is enabled too, but it asks the clinician to confirm and then
+ * calls {@code confirmResume()} instead of {@code resume()} (US-26, A-16).
  */
 public class SessionMonitorController implements SessionListener {
 
@@ -39,6 +42,10 @@ public class SessionMonitorController implements SessionListener {
     static final String STOP_TITLE = "Stop session";
     static final String STOP_QUESTION = "Stop the session?";
     static final String STOP_WARNING = "The exercise ends now and cannot be resumed.";
+    static final String SAFETY_RESUME_TITLE = "Resume after safety pause";
+    static final String SAFETY_RESUME_QUESTION = "Resume the exercise?";
+    static final String SAFETY_RESUME_WARNING = "Check the patient before resuming. If a limit is "
+            + "still exceeded, the session pauses again.";
 
     @FXML private Label exerciseNameLabel;
     @FXML private Label stateLabel;
@@ -110,9 +117,20 @@ public class SessionMonitorController implements SessionListener {
         session.pause();
     }
 
+    /**
+     * Resume from Paused (D-18), or from Safety-Paused after the clinician confirms (US-26,
+     * A-16). The session keeps ticking while the confirmation is open, so it is asked again
+     * after the answer, as for Stop.
+     */
     @FXML
     private void onResume() {
-        session.resume();
+        if (!session.canConfirmResume()) {
+            session.resume();
+            return;
+        }
+        if (confirmSafetyResume() && session.canConfirmResume()) {
+            session.confirmResume();
+        }
     }
 
     @FXML
@@ -125,7 +143,7 @@ public class SessionMonitorController implements SessionListener {
     /** Enables each button only when the session allows its action. */
     private void updateButtons() {
         pauseButton.setDisable(!session.canPause());
-        resumeButton.setDisable(!session.canResume());
+        resumeButton.setDisable(!(session.canResume() || session.canConfirmResume()));
         stopButton.setDisable(!session.canStop());
     }
 
@@ -161,6 +179,19 @@ public class SessionMonitorController implements SessionListener {
         confirmation.setTitle(STOP_TITLE);
         confirmation.setHeaderText(STOP_QUESTION);
         confirmation.setContentText(STOP_WARNING);
+        return confirmation.showAndWait().filter(ButtonType.OK::equals).isPresent();
+    }
+
+    /**
+     * @return true if the clinician confirms the resume after a safety pause; Cancel or closing
+     *         the dialog: false (US-26)
+     */
+    private boolean confirmSafetyResume() {
+        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
+        confirmation.initOwner(resumeButton.getScene().getWindow());
+        confirmation.setTitle(SAFETY_RESUME_TITLE);
+        confirmation.setHeaderText(SAFETY_RESUME_QUESTION);
+        confirmation.setContentText(SAFETY_RESUME_WARNING);
         return confirmation.showAndWait().filter(ButtonType.OK::equals).isPresent();
     }
 }
