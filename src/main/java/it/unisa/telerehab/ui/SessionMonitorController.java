@@ -1,0 +1,96 @@
+package it.unisa.telerehab.ui;
+
+import java.util.Objects;
+
+import edu.unisa.medsim.TelemetrySample;
+import it.unisa.telerehab.session.ExerciseSession;
+import it.unisa.telerehab.session.SessionListener;
+import it.unisa.telerehab.session.SessionStateType;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.fxml.FXML;
+import javafx.scene.control.Label;
+import javafx.stage.WindowEvent;
+import javafx.util.Duration;
+
+/**
+ * Session Monitor window (D-14, US-14): shows heart rate, SpO2, fatigue, pain and the state of
+ * a running session.
+ * <p>
+ * It is a {@link SessionListener} of the session (Observer): the session never calls the UI by
+ * name. The session has no timer, so this window drives it: a JavaFX {@link Timeline} calls
+ * {@code tick()} every {@code ExerciseSession.TICK_SECONDS} and stops when the session is
+ * finished. The window cannot be closed while the session is in progress, otherwise nothing
+ * would tick it any more (the Stop button comes with D-19).
+ */
+public class SessionMonitorController implements SessionListener {
+
+    static final String NO_VALUE = "-";
+    static final String EMPTY = "";
+    static final String SESSION_REQUIRED_MESSAGE = "The session to monitor is required.";
+    static final String CLOSE_WHILE_IN_PROGRESS_MESSAGE =
+            "The session is still in progress: the window can be closed when it ends.";
+
+    @FXML private Label exerciseNameLabel;
+    @FXML private Label stateLabel;
+    @FXML private Label heartRateValue;
+    @FXML private Label spo2Value;
+    @FXML private Label fatigueValue;
+    @FXML private Label painValue;
+    @FXML private Label messageLabel;
+
+    private ExerciseSession session;
+    private Timeline ticker;
+
+    @FXML
+    private void initialize() {
+        heartRateValue.setText(NO_VALUE);
+        spo2Value.setText(NO_VALUE);
+        fatigueValue.setText(NO_VALUE);
+        painValue.setText(NO_VALUE);
+        messageLabel.setText(EMPTY);
+    }
+
+    /**
+     * Follows a session that has just been started (D-13) and starts ticking it.
+     *
+     * @param sessionToMonitor the started session, not null
+     * @throws NullPointerException if {@code sessionToMonitor} is null
+     */
+    public void monitor(ExerciseSession sessionToMonitor) {
+        session = Objects.requireNonNull(sessionToMonitor, SESSION_REQUIRED_MESSAGE);
+        exerciseNameLabel.setText(session.getCurrentExercise().getName());
+        stateLabel.setText(session.getState().getDisplayName());
+        session.addListener(this);
+        ticker = new Timeline(new KeyFrame(Duration.seconds(ExerciseSession.TICK_SECONDS),
+                event -> session.tick()));
+        ticker.setCycleCount(Animation.INDEFINITE);
+        ticker.play();
+    }
+
+    @Override
+    public void onSample(TelemetrySample sample) {
+        heartRateValue.setText(TelemetryText.heartRate(sample.getHeartRateBpm()));
+        spo2Value.setText(TelemetryText.spo2(sample.getSpo2Percentage()));
+        fatigueValue.setText(TelemetryText.fatigue(sample.getFatigueIndex()));
+        painValue.setText(TelemetryText.pain(sample.getPainScore()));
+    }
+
+    @Override
+    public void onStateChanged(SessionStateType state) {
+        stateLabel.setText(state.getDisplayName());
+        if (state.isFinished()) {
+            ticker.stop();
+            messageLabel.setText(EMPTY);
+        }
+    }
+
+    /** Keeps the window open while the session is in progress, and says why (feedback). */
+    void onCloseRequest(WindowEvent event) {
+        if (session != null && !session.getState().isFinished()) {
+            event.consume();
+            messageLabel.setText(CLOSE_WHILE_IN_PROGRESS_MESSAGE);
+        }
+    }
+}

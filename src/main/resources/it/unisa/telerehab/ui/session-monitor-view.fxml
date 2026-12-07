@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<!--
+    Session Monitor (D-14, US-14): exercise, state and the four vital signs of the running
+    session. Elapsed and remaining time come with D-15, the Pause/Resume/Stop buttons with
+    D-17..D-19. Styles come from the common stylesheet telerehab.css (A-17, D-35).
+-->
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="it.unisa.telerehab.ui.SessionMonitorController"
+      spacing="12" prefWidth="380">
+    <padding>
+        <Insets top="16" right="16" bottom="16" left="16"/>
+    </padding>
+
+    <Label fx:id="exerciseNameLabel" styleClass="section-title" wrapText="true"/>
+
+    <HBox spacing="8" alignment="CENTER_LEFT">
+        <Label text="State" styleClass="strong"/>
+        <Label fx:id="stateLabel"/>
+    </HBox>
+
+    <GridPane hgap="12" vgap="8" styleClass="card">
+        <columnConstraints>
+            <ColumnConstraints minWidth="120"/>
+            <ColumnConstraints hgrow="ALWAYS"/>
+        </columnConstraints>
+
+        <Label text="Heart rate" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+        <Label fx:id="heartRateValue" styleClass="mono" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+
+        <Label text="SpO2" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+        <Label fx:id="spo2Value" styleClass="mono" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+
+        <Label text="Fatigue" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+        <Label fx:id="fatigueValue" styleClass="mono" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+
+        <Label text="Pain" GridPane.rowIndex="3" GridPane.columnIndex="0"/>
+        <Label fx:id="painValue" styleClass="mono" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+    </GridPane>
+
+    <Label fx:id="messageLabel" styleClass="muted" wrapText="true"/>
+</VBox>

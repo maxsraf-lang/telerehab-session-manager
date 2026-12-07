@@ -2,6 +2,8 @@ package it.unisa.telerehab.session;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -36,5 +38,19 @@ class SessionStateTypeTest {
         for (SessionStateType state : SessionStateType.values()) {
             assertEquals(state.getDisplayName(), state.toString());
         }
+    }
+
+    @Test
+    void completedAndStoppedAreFinished() {
+        assertTrue(SessionStateType.COMPLETED.isFinished());
+        assertTrue(SessionStateType.STOPPED.isFinished());
+    }
+
+    @Test
+    void theOtherStatesAreNotFinished() {
+        assertFalse(SessionStateType.IDLE.isFinished());
+        assertFalse(SessionStateType.RUNNING.isFinished());
+        assertFalse(SessionStateType.PAUSED.isFinished());
+        assertFalse(SessionStateType.SAFETY_PAUSED.isFinished());
     }
 }

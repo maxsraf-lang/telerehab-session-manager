@@ -29,6 +29,14 @@ public enum SessionStateType {
     }
 
     /**
+     * @return true for Completed and Stopped: the session is over and no action is allowed
+     *         (the Session Monitor stops ticking, a new session can start)
+     */
+    public boolean isFinished() {
+        return this == COMPLETED || this == STOPPED;
+    }
+
+    /**
      * @return the display name, see {@link #getDisplayName()}
      */
     @Override
