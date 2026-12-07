@@ -15,8 +15,8 @@ import javafx.stage.WindowEvent;
 import javafx.util.Duration;
 
 /**
- * Session Monitor window (D-14, US-14): shows heart rate, SpO2, fatigue, pain and the state of
- * a running session.
+ * Session Monitor window (D-14, US-14, US-15): shows heart rate, SpO2, fatigue, pain, the state
+ * and the elapsed and remaining time (D-15) of a running session.
  * <p>
  * It is a {@link SessionListener} of the session (Observer): the session never calls the UI by
  * name. The session has no timer, so this window drives it: a JavaFX {@link Timeline} calls
@@ -34,6 +34,8 @@ public class SessionMonitorController implements SessionListener {
 
     @FXML private Label exerciseNameLabel;
     @FXML private Label stateLabel;
+    @FXML private Label elapsedValue;
+    @FXML private Label remainingValue;
     @FXML private Label heartRateValue;
     @FXML private Label spo2Value;
     @FXML private Label fatigueValue;
@@ -62,6 +64,7 @@ public class SessionMonitorController implements SessionListener {
         session = Objects.requireNonNull(sessionToMonitor, SESSION_REQUIRED_MESSAGE);
         exerciseNameLabel.setText(session.getCurrentExercise().getName());
         stateLabel.setText(session.getState().getDisplayName());
+        onTimeChanged(session.getElapsedSeconds(), session.getRemainingSeconds());
         session.addListener(this);
         ticker = new Timeline(new KeyFrame(Duration.seconds(ExerciseSession.TICK_SECONDS),
                 event -> session.tick()));
@@ -75,6 +78,12 @@ public class SessionMonitorController implements SessionListener {
         spo2Value.setText(TelemetryText.spo2(sample.getSpo2Percentage()));
         fatigueValue.setText(TelemetryText.fatigue(sample.getFatigueIndex()));
         painValue.setText(TelemetryText.pain(sample.getPainScore()));
+    }
+
+    @Override
+    public void onTimeChanged(int elapsedSeconds, int remainingSeconds) {
+        elapsedValue.setText(DurationText.minutesSeconds(elapsedSeconds));
+        remainingValue.setText(DurationText.minutesSeconds(remainingSeconds));
     }
 
     @Override

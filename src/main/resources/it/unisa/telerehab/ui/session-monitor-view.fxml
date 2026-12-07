@@ -8,8 +8,8 @@
 <?import javafx.scene.layout.VBox?>
 
 <!--
-    Session Monitor (D-14, US-14): exercise, state and the four vital signs of the running
-    session. Elapsed and remaining time come with D-15, the Pause/Resume/Stop buttons with
+    Session Monitor (D-14, US-14, US-15): exercise, state, elapsed and remaining time (D-15) and
+    the four vital signs of the running session. The Pause/Resume/Stop buttons come with
     D-17..D-19. Styles come from the common stylesheet telerehab.css (A-17, D-35).
 -->
 <VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
@@ -24,6 +24,17 @@
     <HBox spacing="8" alignment="CENTER_LEFT">
         <Label text="State" styleClass="strong"/>
         <Label fx:id="stateLabel"/>
+    </HBox>
+
+    <HBox spacing="8" alignment="CENTER_LEFT">
+        <Label text="Elapsed" styleClass="strong"/>
+        <Label fx:id="elapsedValue" styleClass="mono"/>
+        <Label text="Remaining" styleClass="strong">
+            <HBox.margin>
+                <Insets left="16"/>
+            </HBox.margin>
+        </Label>
+        <Label fx:id="remainingValue" styleClass="mono"/>
     </HBox>
 
     <GridPane hgap="12" vgap="8" styleClass="card">

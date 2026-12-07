@@ -11,11 +11,13 @@ import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.telemetry.TelemetryProvider;
 
 /**
- * Execution of a single exercise with simulated telemetry (US-14, tasks D-12 and D-16).
+ * Execution of a single exercise with simulated telemetry (US-14, US-15, tasks D-12, D-15, D-16).
  * <p>
  * The session has no timer: every {@link #TICK_SECONDS} the Session Monitor calls {@link #tick()}
  * (D-14), so the tests call it directly and run without waiting. Each tick asks the
  * {@link TelemetryProvider} for a new sample and notifies the {@link SessionListener}s (Observer).
+ * When the clock moves, the listeners also receive the elapsed and remaining time of the current
+ * exercise (D-07, D-15).
  * <p>
  * <b>State pattern (D-16).</b> The session keeps its current {@link SessionState} and delegates
  * every action to it: what each action does, and whether it is allowed, is written in the state
@@ -120,6 +122,19 @@ public final class ExerciseSession implements SafetyPauseHandler {
         return currentExercise;
     }
 
+    /** @return seconds done of the current exercise; 0 before {@link #start} (D-15) */
+    public int getElapsedSeconds() {
+        return elapsedSeconds;
+    }
+
+    /** @return seconds left of the current exercise; 0 before {@link #start} (D-15) */
+    public int getRemainingSeconds() {
+        if (currentExercise == null) {
+            return 0;
+        }
+        return currentExercise.getSimulatedDurationSeconds() - elapsedSeconds;
+    }
+
     // Operations used by the states (package-private, State pattern).
 
     /** Keeps the exercise and creates the telemetry provider for the profile; clock at 0. */
@@ -145,9 +160,11 @@ public final class ExerciseSession implements SafetyPauseHandler {
         listeners.forEach(listener -> listener.onSample(sample));
     }
 
-    /** Moves the clock of the current exercise by one tick. */
+    /** Moves the clock of the current exercise by one tick and tells the listeners (D-15). */
     void advanceClock() {
         elapsedSeconds += TICK_SECONDS;
+        int remainingSeconds = getRemainingSeconds();
+        listeners.forEach(listener -> listener.onTimeChanged(elapsedSeconds, remainingSeconds));
     }
 
     /** @return true when the clock has reached the simulated duration of the exercise */
