@@ -61,9 +61,17 @@ public interface SessionState {
         throw notAllowed("confirmResume");
     }
 
-    /** Stops the session (US-19, D-19). */
+    /** Stops the session; allowed in Running, Paused and Safety-Paused (US-19, D-19). */
     default void stop(ExerciseSession session) {
         throw notAllowed("stop");
+    }
+
+    /**
+     * @return true if {@link #stop} is allowed in this state; the Session Monitor enables its
+     *         Stop button with it (D-19). A state that overrides {@code stop} overrides this too.
+     */
+    default boolean canStop() {
+        return false;
     }
 
     /** One step of {@code ExerciseSession.TICK_SECONDS}; ignored unless a state overrides it. */

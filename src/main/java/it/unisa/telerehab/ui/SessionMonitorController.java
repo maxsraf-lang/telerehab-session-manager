@@ -10,7 +10,9 @@ import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.fxml.FXML;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.stage.WindowEvent;
 import javafx.util.Duration;
@@ -22,20 +24,21 @@ import javafx.util.Duration;
  * It is a {@link SessionListener} of the session (Observer): the session never calls the UI by
  * name. The session has no timer, so this window drives it: a JavaFX {@link Timeline} calls
  * {@code tick()} every {@code ExerciseSession.TICK_SECONDS} and stops when the session is
- * finished. The window cannot be closed while the session is in progress, otherwise nothing
- * would tick it any more (the Stop button comes with D-19).
+ * finished.
  * <p>
- * The Pause (D-17) and Resume (D-18) buttons are enabled only when the session allows their
- * action: the controller asks the session at every change of state, so the rule stays in the
- * state classes.
+ * The Pause (D-17), Resume (D-18) and Stop (D-19) buttons are enabled only when the session
+ * allows their action: the controller asks the session at every change of state, so the rule
+ * stays in the state classes. Stop asks for confirmation; Cancel leaves the session as it is.
+ * Closing the window while the session is in progress asks the same confirmation, because
+ * without the window nothing would tick the session any more.
  */
 public class SessionMonitorController implements SessionListener {
 
     static final String NO_VALUE = "-";
-    static final String EMPTY = "";
     static final String SESSION_REQUIRED_MESSAGE = "The session to monitor is required.";
-    static final String CLOSE_WHILE_IN_PROGRESS_MESSAGE =
-            "The session is still in progress: the window can be closed when it ends.";
+    static final String STOP_TITLE = "Stop session";
+    static final String STOP_QUESTION = "Stop the session?";
+    static final String STOP_WARNING = "The exercise ends now and cannot be resumed.";
 
     @FXML private Label exerciseNameLabel;
     @FXML private Label stateLabel;
@@ -45,9 +48,9 @@ public class SessionMonitorController implements SessionListener {
     @FXML private Label spo2Value;
     @FXML private Label fatigueValue;
     @FXML private Label painValue;
-    @FXML private Label messageLabel;
     @FXML private Button pauseButton;
     @FXML private Button resumeButton;
+    @FXML private Button stopButton;
 
     private ExerciseSession session;
     private Timeline ticker;
@@ -58,7 +61,6 @@ public class SessionMonitorController implements SessionListener {
         spo2Value.setText(NO_VALUE);
         fatigueValue.setText(NO_VALUE);
         painValue.setText(NO_VALUE);
-        messageLabel.setText(EMPTY);
     }
 
     /**
@@ -100,7 +102,6 @@ public class SessionMonitorController implements SessionListener {
         updateButtons();
         if (state.isFinished()) {
             ticker.stop();
-            messageLabel.setText(EMPTY);
         }
     }
 
@@ -114,17 +115,52 @@ public class SessionMonitorController implements SessionListener {
         session.resume();
     }
 
+    @FXML
+    private void onStop() {
+        if (confirmStop()) {
+            stopIfStillPossible();
+        }
+    }
+
     /** Enables each button only when the session allows its action. */
     private void updateButtons() {
         pauseButton.setDisable(!session.canPause());
         resumeButton.setDisable(!session.canResume());
+        stopButton.setDisable(!session.canStop());
     }
 
-    /** Keeps the window open while the session is in progress, and says why (feedback). */
+    /**
+     * Closing the window while the session is in progress stops it, after the same confirmation
+     * as Stop; with Cancel, or in a state that cannot be stopped, the window stays open.
+     */
     void onCloseRequest(WindowEvent event) {
-        if (session != null && !session.getState().isFinished()) {
-            event.consume();
-            messageLabel.setText(CLOSE_WHILE_IN_PROGRESS_MESSAGE);
+        if (session == null || session.getState().isFinished()) {
+            return;
         }
+        if (session.canStop() && confirmStop()) {
+            stopIfStillPossible();
+        } else {
+            event.consume();
+        }
+    }
+
+    /**
+     * The session keeps running while the confirmation is open, so it may have completed in the
+     * meantime: then there is nothing left to stop.
+     */
+    private void stopIfStillPossible() {
+        if (session.canStop()) {
+            session.stop();
+        }
+    }
+
+    /** @return true if the clinician confirms the Stop; Cancel or closing the dialog: false */
+    private boolean confirmStop() {
+        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
+        confirmation.initOwner(stopButton.getScene().getWindow());
+        confirmation.setTitle(STOP_TITLE);
+        confirmation.setHeaderText(STOP_QUESTION);
+        confirmation.setContentText(STOP_WARNING);
+        return confirmation.showAndWait().filter(ButtonType.OK::equals).isPresent();
     }
 }
