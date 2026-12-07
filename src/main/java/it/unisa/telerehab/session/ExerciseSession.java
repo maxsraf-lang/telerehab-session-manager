@@ -99,6 +99,11 @@ public final class ExerciseSession implements SafetyPauseHandler {
         state.pause(this);
     }
 
+    /** @return true if {@link #pause} is allowed now, that is while Running (D-17) */
+    public boolean canPause() {
+        return state.canPause();
+    }
+
     /**
      * Request of a safety pause from the {@code SafetyMonitor} (A-12). The current state decides:
      * every state ignores it, except Running, which goes to Safety-Paused (A-14).

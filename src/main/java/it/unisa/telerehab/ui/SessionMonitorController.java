@@ -10,6 +10,7 @@ import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.fxml.FXML;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.stage.WindowEvent;
 import javafx.util.Duration;
@@ -23,6 +24,9 @@ import javafx.util.Duration;
  * {@code tick()} every {@code ExerciseSession.TICK_SECONDS} and stops when the session is
  * finished. The window cannot be closed while the session is in progress, otherwise nothing
  * would tick it any more (the Stop button comes with D-19).
+ * <p>
+ * The Pause button is enabled only when the session allows it (D-17): the controller asks the
+ * session at every change of state, so the rule stays in the state classes.
  */
 public class SessionMonitorController implements SessionListener {
 
@@ -41,6 +45,7 @@ public class SessionMonitorController implements SessionListener {
     @FXML private Label fatigueValue;
     @FXML private Label painValue;
     @FXML private Label messageLabel;
+    @FXML private Button pauseButton;
 
     private ExerciseSession session;
     private Timeline ticker;
@@ -65,6 +70,7 @@ public class SessionMonitorController implements SessionListener {
         exerciseNameLabel.setText(session.getCurrentExercise().getName());
         stateLabel.setText(session.getState().getDisplayName());
         onTimeChanged(session.getElapsedSeconds(), session.getRemainingSeconds());
+        updateButtons();
         session.addListener(this);
         ticker = new Timeline(new KeyFrame(Duration.seconds(ExerciseSession.TICK_SECONDS),
                 event -> session.tick()));
@@ -89,10 +95,21 @@ public class SessionMonitorController implements SessionListener {
     @Override
     public void onStateChanged(SessionStateType state) {
         stateLabel.setText(state.getDisplayName());
+        updateButtons();
         if (state.isFinished()) {
             ticker.stop();
             messageLabel.setText(EMPTY);
         }
+    }
+
+    @FXML
+    private void onPause() {
+        session.pause();
+    }
+
+    /** Enables each button only when the session allows its action. */
+    private void updateButtons() {
+        pauseButton.setDisable(!session.canPause());
     }
 
     /** Keeps the window open while the session is in progress, and says why (feedback). */

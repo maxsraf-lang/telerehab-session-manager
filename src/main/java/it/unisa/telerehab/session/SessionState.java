@@ -35,6 +35,14 @@ public interface SessionState {
         throw notAllowed("pause");
     }
 
+    /**
+     * @return true if {@link #pause} is allowed in this state; the Session Monitor enables its
+     *         Pause button with it (D-17). A state that overrides {@code pause} overrides this too.
+     */
+    default boolean canPause() {
+        return false;
+    }
+
     /** Resumes after a pause; allowed only in Paused (US-17, D-18). */
     default void resume(ExerciseSession session) {
         throw notAllowed("resume");
