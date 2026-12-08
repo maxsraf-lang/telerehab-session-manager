@@ -43,8 +43,8 @@ src/main/java/it/unisa/telerehab/
     model/        domain model
     service/      exercise catalog and protocol management
     command/      undo/redo commands
-    session/      session execution and states
-    telemetry/    telemetry provider, medsim adapter, safety monitor
+    session/      session execution and states, safety monitor
+    telemetry/    telemetry provider, medsim adapter
     persistence/  save and load (Epic 4)
 docs/             architecture, backlog links, sprint reports, presentations
 ```
@@ -58,9 +58,10 @@ docs/             architecture, backlog links, sprint reports, presentations
 ## Git workflow
 
 - `main` contains only released sprint increments, tagged `v0.1-sprint1`, `v0.2-sprint2`, `v1.0-final`
-- daily work goes to `develop` through Pull Requests reviewed by another member
-- one branch per story or task: `feature/US-12-profile-strategy`
-- commit messages start with the story id: `US-12: introduce ClinicalProfile interface`
+- daily work is integrated directly on `develop` (D-30): `git pull`, `mvn test` green, then `git push`;
+  code review is done on the pushed commits (R-xx tasks)
+- local branches are optional and short-lived; they are merged into `develop` before the push
+- commit messages start with the task id: `A-12: SafetyMonitor with heart rate check`
 
 ### Pre-push hook
 
