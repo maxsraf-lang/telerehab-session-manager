@@ -8,9 +8,9 @@ import java.util.function.Function;
 /**
  * An element of a {@link TherapyProtocol}.
  * <p>
- * Component of the Composite pattern. In Sprint 1 the only implementation is the leaf
- * {@link ExerciseItem}; the composite {@code TherapyModule} (Epic 4, US-51) will be added
- * without modifying {@link TherapyProtocol} (Open/Closed Principle).
+ * Component of the Composite pattern: the leaf is {@link ExerciseItem}, the composite is
+ * {@link TherapyModule} (US-51, Sprint 3). The module was added without modifying
+ * {@link TherapyProtocol}, which only talks to this interface (Open/Closed Principle).
  */
 public interface ProtocolItem {
 
