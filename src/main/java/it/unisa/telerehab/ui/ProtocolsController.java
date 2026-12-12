@@ -125,7 +125,7 @@ public class ProtocolsController {
     private final ProtocolService protocolService;
     private final ExerciseCatalog catalog;
     private final ViewLoader viewLoader;
-    /** C-17 (D-13): undo and redo are disabled while a session is in progress. */
+    /** C-17, C-38 (D-43): tells when a session starts or ends, so the buttons are redrawn. */
     private final SessionActivity sessionActivity;
     /** Names of the exercises for the command descriptions (C-22), read from the catalog. */
     private final ExerciseNames exerciseNames;
@@ -174,7 +174,7 @@ public class ProtocolsController {
 
         // Observer: names edited or exercises deleted in the Catalog tab are shown here at once.
         catalog.addListener(this::onCatalogChanged);
-        // Observer (C-17): when a session starts or ends, the Undo and Redo buttons are updated.
+        // Observer (C-17, C-38): when a session starts or ends, the editing buttons are updated.
         sessionActivity.addChangeListener(this::showProtocol);
         // Observer (B-23): a protocol generated in the Catalog tab appears here at once.
         protocolService.addListener(this::onProtocolsChanged);
@@ -228,8 +228,7 @@ public class ProtocolsController {
     @FXML
     private void onUndo() {
         TherapyProtocol protocol = selectedProtocol();
-        if (protocol != null && !sessionActivity.isSessionInProgress()
-                && historyOf(protocol).canUndo()) {
+        if (protocol != null && historyOf(protocol).canEdit() && historyOf(protocol).canUndo()) {
             historyOf(protocol).undo();
             showProtocol();
         }
@@ -239,8 +238,7 @@ public class ProtocolsController {
     @FXML
     private void onRedo() {
         TherapyProtocol protocol = selectedProtocol();
-        if (protocol != null && !sessionActivity.isSessionInProgress()
-                && historyOf(protocol).canRedo()) {
+        if (protocol != null && historyOf(protocol).canEdit() && historyOf(protocol).canRedo()) {
             historyOf(protocol).redo();
             showProtocol();
         }
@@ -275,7 +273,7 @@ public class ProtocolsController {
         TherapyProtocol protocol = selectedProtocol();
         try {
             historyOf(protocol).execute(command);
-        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
+        } catch (IllegalArgumentException | IndexOutOfBoundsException | IllegalStateException e) {
             showMessage(Alert.AlertType.WARNING, CHANGE_REJECTED_TITLE, e.getMessage());
         }
         showProtocol();
@@ -398,8 +396,10 @@ public class ProtocolsController {
         itemList.setPlaceholder(placeholder(EMPTY_PROTOCOL_MESSAGE));
         itemList.getItems().setAll(protocol.getItems());
         itemList.refresh(); // positions changed: the arrows of every row must be recomputed
-        // US-28, D-13: nothing to undo or redo, or a session in progress (C-17).
-        boolean locked = sessionActivity.isSessionInProgress();
+        // D-43 (C-38): during a session the history refuses every change, so every editing
+        // button is disabled; the rule is asked to the history, not repeated here.
+        boolean locked = !history.canEdit();
+        addButton.setDisable(locked);
         undoButton.setDisable(locked || !history.canUndo());
         redoButton.setDisable(locked || !history.canRedo());
         lastChangeLabel.setText(history.describeLastChange(exerciseNames)
@@ -558,9 +558,13 @@ public class ProtocolsController {
             tags.getChildren().setAll(TagLabels.labelsOf(itemTags));
             tags.setVisible(!itemTags.isEmpty());
             tags.setManaged(!itemTags.isEmpty());
-            // US-30, US-31: the rule is asked to the model, not repeated here.
-            up.setDisable(!protocol.canMoveUp(index));
-            down.setDisable(!protocol.canMoveDown(index));
+            // US-30, US-31: the rule is asked to the model, not repeated here; D-43 (C-38): no
+            // change while a session is in progress.
+            boolean locked = !historyOf(protocol).canEdit();
+            up.setDisable(locked || !protocol.canMoveUp(index));
+            down.setDisable(locked || !protocol.canMoveDown(index));
+            edit.setDisable(locked);
+            remove.setDisable(locked);
             setGraphic(row);
         }
     }

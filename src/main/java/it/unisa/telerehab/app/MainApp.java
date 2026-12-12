@@ -48,7 +48,11 @@ public class MainApp extends Application {
     private static ViewLoader createViewLoader() {
         ControllerFactory controllerFactory = new ControllerFactory();
         ViewLoader viewLoader = new ViewLoader(controllerFactory);
-        ProtocolService protocolService = new ProtocolService();
+        // C-17 (D-13): tells the Protocols tab whether a session is in progress; C-38 (D-43): it is
+        // also the edit permission of every undo/redo history, so no protocol changes during a
+        // session. Created first because the protocol service needs it.
+        SessionActivity sessionActivity = new SessionActivity();
+        ProtocolService protocolService = new ProtocolService(sessionActivity);
         // The catalog asks the protocol service whether an exercise is used (D-02, D-25).
         ExerciseCatalog catalog = new ExerciseCatalog(protocolService);
         // The create protocol form offers only registered profiles (US-06, C-03).
@@ -57,8 +61,6 @@ public class MainApp extends Application {
         // session can be repeated in a demo.
         SessionService sessionService = new SessionService(
                 profile -> new MedsimTelemetryProvider(profile, TELEMETRY_SEED));
-        // C-17 (D-13): tells the Protocols tab whether a session is in progress.
-        SessionActivity sessionActivity = new SessionActivity();
         sessionService.addListener(sessionActivity);
         // C-18 (US-19, D-17): records every finished session, Completed or Stopped.
         SessionHistory sessionHistory = new SessionHistory(

@@ -111,8 +111,8 @@ public final class GroupCommand implements ProtocolCommand {
 
     @Override
     public String describe(ExerciseNames names) {
-        return String.format(DESCRIPTION_FORMAT, ItemNames.exercisesOf(module, names), module.getName(),
-                firstPosition() + 1);
+        return String.format(DESCRIPTION_FORMAT, ItemNames.exercisesOf(module, names),
+                module.getName(), firstPosition() + 1);
     }
 
     private int firstPosition() {

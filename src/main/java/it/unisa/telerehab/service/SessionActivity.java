@@ -1,5 +1,6 @@
 package it.unisa.telerehab.service;
 
+import it.unisa.telerehab.command.EditPermission;
 import it.unisa.telerehab.session.SessionListener;
 import it.unisa.telerehab.session.SessionStateType;
 import java.util.ArrayList;
@@ -17,8 +18,11 @@ import java.util.Set;
  * <p>
  * A session is in progress while it is Running, Paused or Safety-Paused: also a paused session can
  * be resumed, so its protocol must stay as it is.
+ * <p>
+ * It is also the {@link EditPermission} of the undo/redo histories (D-43, C-38): the history
+ * refuses every change while a session is in progress, whatever the view does.
  */
-public final class SessionActivity implements SessionListener {
+public final class SessionActivity implements SessionListener, EditPermission {
 
     public static final String STATE_REQUIRED_MESSAGE = "Session state is required.";
     public static final String LISTENER_REQUIRED_MESSAGE = "Listener is required.";
@@ -33,6 +37,12 @@ public final class SessionActivity implements SessionListener {
     /** @return {@code true} while a session is Running, Paused or Safety-Paused */
     public boolean isSessionInProgress() {
         return sessionInProgress;
+    }
+
+    /** {@inheritDoc} A protocol may change only when no session is in progress (D-43). */
+    @Override
+    public boolean canEdit() {
+        return !sessionInProgress;
     }
 
     /**

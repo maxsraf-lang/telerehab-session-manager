@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import edu.unisa.medsim.ClinicalProfile;
 import it.unisa.telerehab.command.CommandHistory;
+import it.unisa.telerehab.command.EditPermission;
 import it.unisa.telerehab.model.ExerciseItem;
 import it.unisa.telerehab.model.TherapyProtocol;
 
@@ -27,6 +28,7 @@ public class ProtocolService implements ExerciseUsageChecker {
     public static final String EXERCISES_REQUIRED_MESSAGE =
             "At least one exercise is required to generate a protocol.";
     public static final String LISTENER_REQUIRED_MESSAGE = "Protocol listener is required.";
+    public static final String EDIT_PERMISSION_REQUIRED_MESSAGE = "Edit permission is required.";
 
     private final List<TherapyProtocol> protocols = new ArrayList<>();
     /** One undo/redo history per protocol, keyed by the protocol id (D-13, D-27, C-13). */
@@ -37,6 +39,24 @@ public class ProtocolService implements ExerciseUsageChecker {
      * {@link CatalogListener}.
      */
     private final List<Runnable> listeners = new ArrayList<>();
+    /** Given to every history: no protocol changes while a session is in progress (D-43). */
+    private final EditPermission editPermission;
+
+    /** Creates a service whose protocols can always be changed ({@link EditPermission#ALWAYS}). */
+    public ProtocolService() {
+        this(EditPermission.ALWAYS);
+    }
+
+    /**
+     * @param editPermission says whether the protocols can be changed now (D-43, C-38), not null
+     * @throws IllegalArgumentException if {@code editPermission} is null
+     */
+    public ProtocolService(EditPermission editPermission) {
+        if (editPermission == null) {
+            throw new IllegalArgumentException(EDIT_PERMISSION_REQUIRED_MESSAGE);
+        }
+        this.editPermission = editPermission;
+    }
 
     /**
      * Creates and stores a new empty protocol.
@@ -174,7 +194,7 @@ public class ProtocolService implements ExerciseUsageChecker {
         if (protocols.stream().noneMatch(p -> p.getId().equals(protocolId))) {
             throw new IllegalArgumentException(PROTOCOL_NOT_FOUND_MESSAGE + protocolId);
         }
-        return histories.computeIfAbsent(protocolId, id -> new CommandHistory());
+        return histories.computeIfAbsent(protocolId, id -> new CommandHistory(editPermission));
     }
 
     /**

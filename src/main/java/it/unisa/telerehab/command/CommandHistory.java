@@ -14,6 +14,10 @@ import java.util.Optional;
  * <p>
  * {@link #canUndo()} and {@link #canRedo()} are queries without side effects (Command Query
  * Separation): the user interface uses them to enable or disable the Undo and Redo buttons.
+ * <p>
+ * No change while a session is in progress (D-43, C-38): execute, undo and redo are refused when
+ * the {@link EditPermission} says no. The rule is checked here, in the Invoker, and not only by
+ * the buttons of the view, so no client can bypass it.
  */
 public final class CommandHistory {
 
@@ -21,9 +25,29 @@ public final class CommandHistory {
     public static final String NOTHING_TO_UNDO_MESSAGE = "There is nothing to undo.";
     public static final String NOTHING_TO_REDO_MESSAGE = "There is nothing to redo.";
     public static final String NAMES_REQUIRED_MESSAGE = "Exercise names are required.";
+    public static final String PERMISSION_REQUIRED_MESSAGE = "Edit permission is required.";
+    public static final String EDIT_LOCKED_MESSAGE =
+            "The protocol cannot be changed while a session is in progress.";
 
     private final Deque<ProtocolCommand> undoStack = new ArrayDeque<>();
     private final Deque<ProtocolCommand> redoStack = new ArrayDeque<>();
+    private final EditPermission permission;
+
+    /** Creates a history whose changes are always allowed ({@link EditPermission#ALWAYS}). */
+    public CommandHistory() {
+        this(EditPermission.ALWAYS);
+    }
+
+    /**
+     * @param permission says whether changes are allowed now (D-43), not null
+     * @throws IllegalArgumentException if {@code permission} is null
+     */
+    public CommandHistory(EditPermission permission) {
+        if (permission == null) {
+            throw new IllegalArgumentException(PERMISSION_REQUIRED_MESSAGE);
+        }
+        this.permission = permission;
+    }
 
     /**
      * Executes a command and records it, so that it can be undone.
@@ -34,11 +58,13 @@ public final class CommandHistory {
      *
      * @param command the change to apply
      * @throws IllegalArgumentException if {@code command} is {@code null}
+     * @throws IllegalStateException    if a session is in progress (D-43); nothing changes
      */
     public void execute(ProtocolCommand command) {
         if (command == null) {
             throw new IllegalArgumentException(COMMAND_REQUIRED_MESSAGE);
         }
+        requireEditAllowed();
         command.execute();
         undoStack.push(command);
         // A new change makes the undone commands meaningless: they no longer start from the
@@ -49,9 +75,11 @@ public final class CommandHistory {
     /**
      * Undoes the last executed command and moves it to the redo stack.
      *
-     * @throws IllegalStateException if there is nothing to undo
+     * @throws IllegalStateException if a session is in progress (D-43) or there is nothing to
+     *                               undo
      */
     public void undo() {
+        requireEditAllowed();
         if (!canUndo()) {
             throw new IllegalStateException(NOTHING_TO_UNDO_MESSAGE);
         }
@@ -65,9 +93,11 @@ public final class CommandHistory {
     /**
      * Executes again the last undone command and moves it back to the undo stack (US-29, C-14).
      *
-     * @throws IllegalStateException if there is nothing to redo
+     * @throws IllegalStateException if a session is in progress (D-43) or there is nothing to
+     *                               redo
      */
     public void redo() {
+        requireEditAllowed();
         if (!canRedo()) {
             throw new IllegalStateException(NOTHING_TO_REDO_MESSAGE);
         }
@@ -94,6 +124,15 @@ public final class CommandHistory {
         return canUndo() ? Optional.of(undoStack.peek().describe(names)) : Optional.empty();
     }
 
+    /**
+     * Query for the view (C-38): when it is {@code false} every editing button is disabled.
+     *
+     * @return {@code true} if the protocol may be changed now (no session in progress)
+     */
+    public boolean canEdit() {
+        return permission.canEdit();
+    }
+
     /** @return {@code true} if at least one command can be undone */
     public boolean canUndo() {
         return !undoStack.isEmpty();
@@ -102,5 +141,12 @@ public final class CommandHistory {
     /** @return {@code true} if at least one undone command can be redone */
     public boolean canRedo() {
         return !redoStack.isEmpty();
+    }
+
+    /** Shared check of execute, undo and redo (D-43). */
+    private void requireEditAllowed() {
+        if (!canEdit()) {
+            throw new IllegalStateException(EDIT_LOCKED_MESSAGE);
+        }
     }
 }
