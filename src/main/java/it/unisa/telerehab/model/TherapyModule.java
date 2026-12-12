@@ -103,6 +103,32 @@ public final class TherapyModule implements ProtocolItem {
         return Collections.unmodifiableList(result);
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Same name; every exercise is copied too.
+     */
+    @Override
+    public TherapyModule copy() {
+        return copyNamed(name);
+    }
+
+    /**
+     * Returns an independent copy with another name (US-53: "Warm-up (copy)"). The module is
+     * immutable, so the name is given here instead of being changed after the copy.
+     *
+     * @param newName name of the copy, not blank
+     * @return a new module with copies of the same exercises, in the same order
+     * @throws IllegalArgumentException if {@code newName} is null or blank
+     */
+    public TherapyModule copyNamed(String newName) {
+        List<ExerciseItem> copies = new ArrayList<>();
+        for (ExerciseItem exercise : exercises) {
+            copies.add(exercise.copy());
+        }
+        return new TherapyModule(newName, copies);
+    }
+
     // equals/hashCode are intentionally NOT overridden, as in ExerciseItem: two modules with the
     // same name and exercises (for example a duplicate, US-53) are still two distinct items.
 

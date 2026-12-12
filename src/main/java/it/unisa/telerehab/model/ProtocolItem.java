@@ -40,4 +40,14 @@ public interface ProtocolItem {
      * @return the effective exercises; an exercise missing from the catalog is left out
      */
     List<Exercise> getEffectiveExercises(Function<UUID, Optional<Exercise>> catalog);
+
+    /**
+     * Returns an independent copy of this item (Prototype pattern, US-53, D-41): the caller gets
+     * a new item of the same concrete type without knowing it. A composite copies its children
+     * too (deep copy), so the copy never shares an occurrence with the original: each occurrence
+     * of an exercise stays a distinct item (D-04).
+     *
+     * @return a new item with the same content, never this object
+     */
+    ProtocolItem copy();
 }

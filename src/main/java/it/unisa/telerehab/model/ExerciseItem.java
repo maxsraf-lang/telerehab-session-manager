@@ -128,6 +128,16 @@ public final class ExerciseItem implements ProtocolItem {
         return catalog.apply(exerciseId).map(this::resolve).map(List::of).orElse(List.of());
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The overrides are shared and not copied: {@link ParameterOverrides} is immutable.
+     */
+    @Override
+    public ExerciseItem copy() {
+        return new ExerciseItem(exerciseId, overrides);
+    }
+
     // equals/hashCode are intentionally NOT overridden: the same exercise can appear twice in a
     // protocol (D-04) and each occurrence must stay a distinct item, so that removing the selected
     // one (US-11) never removes the other.
