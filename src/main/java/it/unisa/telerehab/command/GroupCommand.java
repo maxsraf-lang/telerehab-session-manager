@@ -5,6 +5,7 @@ import it.unisa.telerehab.model.ProtocolItem;
 import it.unisa.telerehab.model.TherapyModule;
 import it.unisa.telerehab.model.TherapyProtocol;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.TreeSet;
 
@@ -67,6 +68,30 @@ public final class GroupCommand implements ProtocolCommand {
         this.protocol = protocol;
         this.positions = List.copyOf(sorted);
         this.name = name;
+    }
+
+    /**
+     * Says whether the given positions can be grouped (query, C-31): at least
+     * {@link TherapyModule#MIN_EXERCISES} distinct positions, each one a single exercise (D-20).
+     * The view uses it to enable the Group button, so the rule is not repeated there.
+     *
+     * @param protocol  the protocol, may be null (then {@code false})
+     * @param positions the selected zero-based positions, may be null (then {@code false})
+     * @return {@code true} if {@link #execute()} would accept them, apart from the module name
+     */
+    public static boolean canGroup(TherapyProtocol protocol, List<Integer> positions) {
+        if (protocol == null || positions == null
+                || positions.size() < TherapyModule.MIN_EXERCISES
+                || new HashSet<>(positions).size() != positions.size()) {
+            return false;
+        }
+        for (Integer position : positions) {
+            if (position == null || position < 0 || position >= protocol.getItems().size()
+                    || !(protocol.getItem(position) instanceof ExerciseItem)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

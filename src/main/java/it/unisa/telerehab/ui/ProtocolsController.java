@@ -1,6 +1,8 @@
 package it.unisa.telerehab.ui;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -9,23 +11,30 @@ import java.util.stream.Collectors;
 
 import it.unisa.telerehab.command.AddExerciseCommand;
 import it.unisa.telerehab.command.CommandHistory;
+import it.unisa.telerehab.command.DuplicateModuleCommand;
 import it.unisa.telerehab.command.EditItemParametersCommand;
 import it.unisa.telerehab.command.ExerciseNames;
+import it.unisa.telerehab.command.GroupCommand;
+import it.unisa.telerehab.command.ItemNames;
 import it.unisa.telerehab.command.MoveDownCommand;
 import it.unisa.telerehab.command.MoveUpCommand;
 import it.unisa.telerehab.command.ProtocolCommand;
 import it.unisa.telerehab.command.RemoveItemCommand;
+import it.unisa.telerehab.command.UngroupCommand;
 import it.unisa.telerehab.model.ClinicalTag;
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.model.ExerciseItem;
 import it.unisa.telerehab.model.ParameterOverrides;
 import it.unisa.telerehab.model.ProtocolItem;
+import it.unisa.telerehab.model.TherapyModule;
 import it.unisa.telerehab.model.TherapyProtocol;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
 import it.unisa.telerehab.service.SessionActivity;
+import javafx.collections.ListChangeListener;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -36,7 +45,9 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -59,7 +70,8 @@ import javafx.stage.Stage;
  * Covers US-06..US-11 (Sprint 1) and, in Sprint 2, C-13 (Undo), C-14 (Redo), C-15 and C-16
  * (arrows), C-20 (layout), C-21 (+ Add from catalog), C-22 (Last change), C-24 (total time),
  * C-27 (Edit: values changed only in this protocol), C-17 (Undo and Redo disabled during a
- * session).
+ * session). In Sprint 3: C-38 (no change during a session, D-43) and C-31 (Therapy Modules:
+ * multiple selection, Group, a module shown as one expandable row with Ungroup and Duplicate).
  */
 public class ProtocolsController {
 
@@ -91,6 +103,18 @@ public class ProtocolsController {
     static final String MOVE_DOWN_TEXT = "▼";
     static final String REMOVE_TEXT = "Remove";
     static final String EDIT_TEXT = "Edit";
+
+    /** C-31 (US-51..US-53): Therapy Modules in the list. */
+    static final String UNGROUP_TEXT = "Ungroup";
+    static final String DUPLICATE_TEXT = "Duplicate";
+    static final String EXPAND_TEXT = "▸";
+    static final String COLLAPSE_TEXT = "▾";
+    static final String MODULE_DETAIL_FORMAT = "Module · %d exercises";
+    static final String CHILD_FORMAT = "%d. %s · %s";
+    static final String GROUP_WINDOW_TITLE = "Group into a module";
+    static final String GROUP_HEADER =
+            "Name of the new module, for example 'Warm-up Routine' or 'Knee Mobility Block'.";
+    static final String GROUP_FIELD = "Module name:";
 
     /** C-27 (US-27): dialog that changes the values of one exercise only in this protocol. */
     static final String EDIT_WINDOW_TITLE = "Edit in this protocol";
@@ -139,6 +163,10 @@ public class ProtocolsController {
     @FXML private ListView<ProtocolItem> itemList;
     @FXML private Label lastChangeLabel;
     @FXML private Button deleteButton;
+    @FXML private Button groupButton;
+
+    /** C-31: the modules whose exercises are shown under their row (view state only). */
+    private final Set<TherapyModule> expandedModules = new HashSet<>();
 
     public ProtocolsController(ProtocolService protocolService, ExerciseCatalog catalog,
                                ViewLoader viewLoader, SessionActivity sessionActivity) {
@@ -169,8 +197,10 @@ public class ProtocolsController {
                 .addListener((obs, oldSelection, newSelection) -> showProtocol());
 
         itemList.setCellFactory(list -> new ItemRowCell());
-        // The rows have their own buttons: selecting a row is not needed.
-        itemList.setFocusTraversable(false);
+        // C-31 (US-51): several rows can be selected (Ctrl/Cmd+click) to group them.
+        itemList.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        itemList.getSelectionModel().getSelectedIndices()
+                .addListener((ListChangeListener<Integer>) change -> updateGroupButton());
 
         // Observer: names edited or exercises deleted in the Catalog tab are shown here at once.
         catalog.addListener(this::onCatalogChanged);
@@ -242,6 +272,27 @@ public class ProtocolsController {
             historyOf(protocol).redo();
             showProtocol();
         }
+    }
+
+    /**
+     * C-31 (US-51): the selected exercises become one named module through {@link GroupCommand},
+     * so the grouping can be undone. The name is checked by the model.
+     */
+    @FXML
+    private void onGroup() {
+        TherapyProtocol protocol = selectedProtocol();
+        List<Integer> positions =
+                new ArrayList<>(itemList.getSelectionModel().getSelectedIndices());
+        if (!GroupCommand.canGroup(protocol, positions)) {
+            return; // not reachable: the button is disabled in this case
+        }
+        TextInputDialog dialog = new TextInputDialog();
+        dialog.initOwner(protocolList.getScene().getWindow());
+        dialog.setTitle(GROUP_WINDOW_TITLE);
+        dialog.setHeaderText(GROUP_HEADER);
+        dialog.setContentText(GROUP_FIELD);
+        dialog.showAndWait()
+                .ifPresent(name -> run(new GroupCommand(protocol, positions, name)));
     }
 
     @FXML
@@ -383,6 +434,7 @@ public class ProtocolsController {
             itemList.getItems().clear();
             undoButton.setDisable(true);
             redoButton.setDisable(true);
+            groupButton.setDisable(true);
             lastChangeLabel.setText(EMPTY);
             return;
         }
@@ -394,6 +446,8 @@ public class ProtocolsController {
         subtitleLabel.setText(TARGET_PROFILE_PREFIX + protocol.getTargetProfile().name()
                 + (duration.isEmpty() ? EMPTY : DETAIL_SEPARATOR + duration));
         itemList.setPlaceholder(placeholder(EMPTY_PROTOCOL_MESSAGE));
+        // The positions change after every command: an old selection would point elsewhere.
+        itemList.getSelectionModel().clearSelection();
         itemList.getItems().setAll(protocol.getItems());
         itemList.refresh(); // positions changed: the arrows of every row must be recomputed
         // D-43 (C-38): during a session the history refuses every change, so every editing
@@ -402,6 +456,7 @@ public class ProtocolsController {
         addButton.setDisable(locked);
         undoButton.setDisable(locked || !history.canUndo());
         redoButton.setDisable(locked || !history.canRedo());
+        updateGroupButton();
         lastChangeLabel.setText(history.describeLastChange(exerciseNames)
                 .map(description -> String.format(LAST_CHANGE_FORMAT, description))
                 .orElse(EMPTY));
@@ -412,6 +467,25 @@ public class ProtocolsController {
         return protocolList.getSelectionModel().getSelectedItem();
     }
 
+    /**
+     * C-31: Group is enabled only for a selection that {@link GroupCommand#canGroup} accepts and
+     * when no session is in progress (D-43); the rules are asked, not repeated here.
+     */
+    private void updateGroupButton() {
+        TherapyProtocol protocol = selectedProtocol();
+        List<Integer> positions = itemList.getSelectionModel().getSelectedIndices();
+        groupButton.setDisable(protocol == null || !historyOf(protocol).canEdit()
+                || !GroupCommand.canGroup(protocol, positions));
+    }
+
+    /** C-31: shows or hides the exercises of a module under its row. */
+    private void toggleExpanded(TherapyModule module) {
+        if (!expandedModules.remove(module)) {
+            expandedModules.add(module);
+        }
+        itemList.refresh();
+    }
+
     private CommandHistory historyOf(TherapyProtocol protocol) {
         return protocolService.historyOf(protocol.getId());
     }
@@ -420,10 +494,9 @@ public class ProtocolsController {
         return catalog.findById(exerciseId).map(Exercise::getName).orElse(UNKNOWN_EXERCISE);
     }
 
+    /** C-31: one rule for the list and the "Last change" line ({@link ItemNames}). */
     private String namesOf(ProtocolItem item) {
-        return item.getExerciseIds().stream()
-                .map(this::nameOf)
-                .collect(Collectors.joining(NAMES_SEPARATOR));
+        return ItemNames.of(item, exerciseNames);
     }
 
     /**
@@ -440,6 +513,13 @@ public class ProtocolsController {
 
     /** "15 reps · intensity 4" or "03:00 · intensity 5", from the catalog exercise. */
     private String detailOf(ProtocolItem item) {
+        if (item instanceof TherapyModule) {
+            // C-31: "Module · 3 exercises · about 4 min"; the exercises are shown when expanded.
+            String module = String.format(MODULE_DETAIL_FORMAT, item.getExerciseIds().size());
+            String duration = DurationText.aboutMinutes(
+                    item.getSimulatedDurationSeconds(catalog::findById));
+            return duration.isEmpty() ? module : module + DETAIL_SEPARATOR + duration;
+        }
         // C-27: the effective values (catalog + values changed in this protocol, US-27).
         String doses = item.getEffectiveExercises(catalog::findById).stream()
                 .map(ProtocolsController::dose)
@@ -458,6 +538,26 @@ public class ProtocolsController {
                         exercise.getDurationSeconds() / SECONDS_PER_MINUTE,
                         exercise.getDurationSeconds() % SECONDS_PER_MINUTE);
         return amount + DETAIL_SEPARATOR + String.format(INTENSITY_FORMAT, exercise.getIntensity());
+    }
+
+    /** C-31: one line per exercise of an expanded module, "1. Plank · 10 reps · intensity 3". */
+    private List<Label> childLabels(TherapyModule module) {
+        List<Label> labels = new ArrayList<>();
+        List<ExerciseItem> exercises = module.getExercises();
+        for (int i = 0; i < exercises.size(); i++) {
+            ExerciseItem exercise = exercises.get(i);
+            Label label = new Label(String.format(CHILD_FORMAT, i + 1,
+                    nameOf(exercise.getExerciseId()), detailOf(exercise)));
+            label.getStyleClass().add(MUTED_STYLE);
+            labels.add(label);
+        }
+        return labels;
+    }
+
+    /** Shows or hides a node, which then takes no space when hidden. */
+    private static void show(Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
     }
 
     private void showMessage(Alert.AlertType type, String title, String message) {
@@ -505,7 +605,7 @@ public class ProtocolsController {
             }
             name.setText(protocol.getName());
             detail.setText(String.format(CARD_DETAIL_FORMAT,
-                    protocol.getTargetProfile().name(), protocol.getItems().size()));
+                    protocol.getTargetProfile().name(), protocol.getExerciseIds().size()));
             setGraphic(card);
         }
     }
@@ -523,6 +623,10 @@ public class ProtocolsController {
         private final Button down = new Button(MOVE_DOWN_TEXT);
         private final Button edit = new Button(EDIT_TEXT);
         private final Button remove = new Button(REMOVE_TEXT);
+        private final Button expand = new Button(EXPAND_TEXT);
+        private final Button ungroup = new Button(UNGROUP_TEXT);
+        private final Button duplicate = new Button(DUPLICATE_TEXT);
+        private final VBox children = new VBox(2);
         private final HBox row;
 
         ItemRowCell() {
@@ -534,8 +638,13 @@ public class ProtocolsController {
             down.setOnAction(e -> run(new MoveDownCommand(selectedProtocol(), getIndex())));
             remove.setOnAction(e -> run(new RemoveItemCommand(selectedProtocol(), getIndex())));
             edit.setOnAction(e -> editRow(getIndex()));
-            row = new HBox(12, position, new VBox(2, name, detail, tags), spacer(),
-                    edit, up, down, remove);
+            // C-31: buttons shown only on a module row.
+            expand.setOnAction(e -> toggleExpanded((TherapyModule) getItem()));
+            ungroup.setOnAction(e -> run(new UngroupCommand(selectedProtocol(), getIndex())));
+            duplicate.setOnAction(
+                    e -> run(new DuplicateModuleCommand(selectedProtocol(), getIndex())));
+            row = new HBox(12, position, expand, new VBox(2, name, detail, tags, children),
+                    spacer(), edit, ungroup, duplicate, up, down, remove);
             row.setAlignment(Pos.CENTER_LEFT);
         }
 
@@ -565,6 +674,20 @@ public class ProtocolsController {
             down.setDisable(locked || !protocol.canMoveDown(index));
             edit.setDisable(locked);
             remove.setDisable(locked);
+            // C-31: a module has Ungroup and Duplicate instead of Edit (its values are those of
+            // its exercises), and can be expanded to show them.
+            boolean module = item instanceof TherapyModule;
+            boolean open = module && expandedModules.contains(item);
+            show(edit, !module);
+            show(expand, module);
+            show(ungroup, module);
+            show(duplicate, module);
+            ungroup.setDisable(locked);
+            duplicate.setDisable(locked);
+            expand.setText(open ? COLLAPSE_TEXT : EXPAND_TEXT);
+            List<Label> lines = open ? childLabels((TherapyModule) item) : List.of();
+            children.getChildren().setAll(lines);
+            show(children, open);
             setGraphic(row);
         }
     }

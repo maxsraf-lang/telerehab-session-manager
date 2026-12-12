@@ -17,6 +17,9 @@
            "+ Add from catalog" (US-10, C-21); numbered rows with name, dose and intensity, up and
            down arrows (US-30, US-31) and Remove (US-11) on every row; "Last change" line (C-22)
            and "Delete protocol" (US-08) at the bottom.
+    Sprint 3 (C-31): rows can be multi-selected (Ctrl/Cmd+click) and grouped with "Group selected"
+           (US-51); a module is one row that expands to show its exercises, with Ungroup (US-52)
+           and Duplicate (US-53).
     Styles come from the common stylesheet telerehab.css (A-17, D-35): only its style classes here.
 -->
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
@@ -57,6 +60,7 @@
             <HBox spacing="8" alignment="CENTER_LEFT">
                 <Label fx:id="lastChangeLabel" styleClass="muted" wrapText="true"
                        HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                <Button fx:id="groupButton" text="Group selected" onAction="#onGroup"/>
                 <Button fx:id="deleteButton" text="Delete protocol" onAction="#onDeleteProtocol"
                         styleClass="button-danger"/>
             </HBox>

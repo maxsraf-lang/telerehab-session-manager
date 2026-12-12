@@ -57,7 +57,8 @@ docs/             architecture, backlog links, sprint reports, presentations
 
 ## Git workflow
 
-- `main` contains only released sprint increments, tagged `v0.1-sprint1`, `v0.2-sprint2`, `v1.0-final`
+- `main` contains only released sprint increments: at the end of each sprint `develop` is merged
+  into `main` and tagged `v0.1-sprint1`, `v0.2-sprint2`, `v1.0-sprint3` (final release)
 - daily work is integrated directly on `develop` (D-30): `git pull`, `mvn test` green, then `git push`;
   code review is done on the pushed commits (R-xx tasks)
 - local branches are optional and short-lived; they are merged into `develop` before the push
