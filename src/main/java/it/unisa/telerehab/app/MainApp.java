@@ -13,6 +13,7 @@ import it.unisa.telerehab.session.SessionService;
 import it.unisa.telerehab.telemetry.MedsimTelemetryProvider;
 import it.unisa.telerehab.ui.CatalogController;
 import it.unisa.telerehab.ui.ExerciseFormController;
+import it.unisa.telerehab.ui.HomeButtonController;
 import it.unisa.telerehab.ui.HomeController;
 import it.unisa.telerehab.ui.Navigator;
 import it.unisa.telerehab.ui.ProtocolFormController;
@@ -112,6 +113,7 @@ public class MainApp extends Application {
         controllerFactory
                 .register(HomeController.class,
                         () -> new HomeController(navigator, dashboardService))
+                .register(HomeButtonController.class, () -> new HomeButtonController(navigator))
                 .register(CatalogController.class,
                         () -> new CatalogController(catalog, viewLoader))
                 .register(ExerciseFormController.class,

@@ -18,13 +18,12 @@
 <?import javafx.scene.layout.VBox?>
 
 <!--
-    Catalog tab (US-02..US-05, US-37..US-44): on the left the filter bar (district B-19,
-    excluded tags B-20, maximum intensity B-21, Clear filters B-22, Generate protocol B-23),
-    in the centre the table of the visible exercises with New/Edit/Delete and Start session
-    (D-13), on the right the
-    details panel of the selected exercise with its clinical tags and the controls to add
-    (B-15) and remove (B-16) a tag. Tags are shown as coloured chips (B-17, TagLabels and
-    tags.css).
+    Catalog tab (US-02..US-05, US-37..US-44, US-60): Home button at the top left (B-25); on the
+    left the filter bar (district B-19, excluded tags B-20, maximum intensity B-21, Clear
+    filters B-22, Generate protocol B-23), in the centre the table of the visible exercises with
+    New/Edit/Delete and Start session (D-13), on the right the details panel of the selected
+    exercise with its clinical tags and the controls to add (B-15) and remove (B-16) a tag.
+    Tags are shown as coloured chips (B-17, TagLabels and tags.css).
 -->
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="it.unisa.telerehab.ui.CatalogController">
@@ -37,6 +36,7 @@
             <padding>
                 <Insets bottom="12"/>
             </padding>
+            <fx:include source="home-button.fxml"/>
             <Label text="Exercise catalog" styleClass="section-title"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Button text="New exercise" styleClass="button-primary" onAction="#onNewExercise"/>

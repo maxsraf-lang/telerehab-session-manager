@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+
+<!--
+    Home button (US-60, B-25): included with <fx:include source="home-button.fxml"/> in the top
+    bar of every screen, it goes back to the home screen. No inline style: it uses the button
+    style of the common stylesheet telerehab.css (D-35).
+-->
+<Button xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+        fx:controller="it.unisa.telerehab.ui.HomeButtonController"
+        text="&#x2302; Home" onAction="#onHome"/>

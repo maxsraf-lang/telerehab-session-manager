@@ -20,6 +20,7 @@
     Sprint 3 (C-31): rows can be multi-selected (Ctrl/Cmd+click) and grouped with "Group selected"
            (US-51); a module is one row that expands to show its exercises, with Ungroup (US-52)
            and Duplicate (US-53).
+    Sprint 3 (B-25, US-60): the Home button (home-button.fxml) before the title goes back to Home.
     Styles come from the common stylesheet telerehab.css (A-17, D-35): only its style classes here.
 -->
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
@@ -34,6 +35,7 @@
                 <Insets right="24"/>
             </BorderPane.margin>
             <HBox spacing="8" alignment="CENTER_LEFT">
+                <fx:include source="home-button.fxml"/>
                 <Label text="Protocols" styleClass="section-title"/>
                 <Region HBox.hgrow="ALWAYS"/>
                 <Button text="+ New" onAction="#onNewProtocol"/>
