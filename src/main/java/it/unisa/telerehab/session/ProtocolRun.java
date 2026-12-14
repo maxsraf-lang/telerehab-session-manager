@@ -21,8 +21,12 @@ import java.util.function.Function;
  * so the simulator is not reset between exercises (D-10).
  * <p>
  * The run ends after the last exercise of the last cycle, or when the clinician stops the
- * current exercise (US-19). Changes during a session act on the sequence of this run, never on
- * the protocol (D-43).
+ * current exercise (US-19).
+ * <p>
+ * During the run the clinician can append an exercise at the end of the remaining sequence
+ * (US-22, D-11) and remove an exercise not started yet (US-23). These changes act on the
+ * sequence of this run, a copy made at creation, never on the protocol (D-43). In Circuit mode
+ * the changed sequence is also the one of the next cycles.
  */
 public final class ProtocolRun {
 
@@ -36,6 +40,10 @@ public final class ProtocolRun {
     static final String LISTENER_REQUIRED_MESSAGE = "A session listener is required.";
     static final String ALREADY_STARTED_MESSAGE = "The protocol run has already started.";
     static final String NOT_STARTED_MESSAGE = "The protocol run has not started yet.";
+    static final String EXERCISE_REQUIRED_MESSAGE = "The exercise to add is required.";
+    static final String CANNOT_ADD_MESSAGE =
+            "An exercise can be added only while the protocol is running.";
+    static final String NOT_REMOVABLE_MESSAGE = "No upcoming exercise to remove at position ";
     static final String NOT_IMPLEMENTED_MESSAGE = "Not implemented yet: ";
 
     private final List<Exercise> sequence;
@@ -52,8 +60,8 @@ public final class ProtocolRun {
     private double peakHeartRateBpm;
     private double peakFatigueIndex;
     private int restSecondsLeft;
-    /** The exercise that starts when the rest is over. */
-    private Exercise afterRest;
+    /** The exercise just finished, given to the mode when the next one starts. */
+    private ExerciseResult previous;
     private boolean ended;
 
     /**
@@ -126,7 +134,7 @@ public final class ProtocolRun {
         if (restSecondsLeft > 0) {
             restSecondsLeft -= ExerciseSession.TICK_SECONDS;
             if (restSecondsLeft <= 0) {
-                startExercise(afterRest);
+                startPlanned();
             }
             return;
         }
@@ -160,13 +168,11 @@ public final class ProtocolRun {
         if (position < 0 || isFinished()) {
             return Optional.empty();
         }
-        if (restSecondsLeft > 0) {
-            return Optional.of(afterRest);
+        int candidate = firstNotStarted();
+        if (candidate < sequence.size()) {
+            return Optional.of(sequence.get(candidate));
         }
-        if (position + 1 < sequence.size()) {
-            return Optional.of(sequence.get(position + 1));
-        }
-        if (currentCycle < getTotalCycles()) {
+        if (hasAnotherCycle()) {
             return Optional.of(sequence.get(0));
         }
         return Optional.empty();
@@ -177,7 +183,8 @@ public final class ProtocolRun {
         if (isFinished()) {
             return List.of();
         }
-        return List.copyOf(sequence.subList(firstNotStarted(), sequence.size()));
+        int from = Math.min(firstNotStarted(), sequence.size());
+        return List.copyOf(sequence.subList(from, sequence.size()));
     }
 
     /** @return true when the last exercise of the last cycle has ended or was stopped */
@@ -199,23 +206,48 @@ public final class ProtocolRun {
         throw notImplemented("skip (D-26)");
     }
 
-    /** Appends an exercise at the end of the remaining sequence (US-22, D-11, D-30). */
-    public void addExercise(Exercise exercise) {
-        throw notImplemented("addExercise (D-30)");
-    }
-
-    /** @return true if the upcoming exercise at this position can be removed (US-23, D-30) */
-    public boolean canRemoveUpcoming(int position) {
-        return false;
+    /** @return true if an exercise can be added now: the run has started and not ended (US-22) */
+    public boolean canAddExercise() {
+        return position >= 0 && !isFinished();
     }
 
     /**
-     * Removes an upcoming exercise, never the current one (US-23, D-30).
+     * Appends an exercise at the end of the remaining sequence (US-22, D-11); the protocol does
+     * not change (D-43).
+     *
+     * @param exercise the effective exercise to add, not null
+     * @throws NullPointerException  if {@code exercise} is null
+     * @throws IllegalStateException if the run has not started or has ended
+     */
+    public void addExercise(Exercise exercise) {
+        Objects.requireNonNull(exercise, EXERCISE_REQUIRED_MESSAGE);
+        if (!canAddExercise()) {
+            throw new IllegalStateException(CANNOT_ADD_MESSAGE);
+        }
+        sequence.add(exercise);
+    }
+
+    /**
+     * @param position as in {@link #getUpcomingExercises()}
+     * @return true if there is an exercise not started yet at this position (US-23): never the
+     *         current one, never a completed one
+     */
+    public boolean canRemoveUpcoming(int position) {
+        return canAddExercise() && position >= 0
+                && position < getUpcomingExercises().size();
+    }
+
+    /**
+     * Removes an exercise not started yet (US-23); the protocol does not change (D-43).
      *
      * @param position as in {@link #getUpcomingExercises()}
+     * @throws IllegalArgumentException if there is no upcoming exercise at {@code position}
      */
     public void removeUpcoming(int position) {
-        throw notImplemented("removeUpcoming (D-30)");
+        if (!canRemoveUpcoming(position)) {
+            throw new IllegalArgumentException(NOT_REMOVABLE_MESSAGE + position);
+        }
+        sequence.remove(firstNotStarted() + position);
     }
 
     /** @return the cycle being executed, from 1 to {@link #getTotalCycles()} (US-36) */
@@ -233,7 +265,7 @@ public final class ProtocolRun {
         return restSecondsLeft;
     }
 
-    /** During a rest the exercise at {@link #position} has not started yet. */
+    /** @return the index in {@link #sequence} of the first exercise not started yet */
     private int firstNotStarted() {
         return restSecondsLeft > 0 ? position : position + 1;
     }
@@ -254,26 +286,53 @@ public final class ProtocolRun {
         currentSession.start(exercise, profile);
     }
 
-    /** After a Completed exercise: the end, or the rest and the next exercise from the mode. */
+    /** After a Completed exercise: the end, or the rest from the mode and the next exercise. */
     private void moveOn() {
-        if (position + 1 < sequence.size()) {
-            position++;
-        } else if (currentCycle < getTotalCycles()) {
-            currentCycle++;
-            position = 0;
-        } else {
+        previous = new ExerciseResult(currentSession.getCurrentExercise(),
+                peakHeartRateBpm, peakFatigueIndex);
+        if (!goTo(position + 1)) {
             ended = true;
             return;
         }
-        ExerciseResult previous = new ExerciseResult(currentSession.getCurrentExercise(),
-                peakHeartRateBpm, peakFatigueIndex);
-        Exercise next = mode.prepareNext(sequence.get(position), previous);
         restSecondsLeft = mode.getRestSecondsAfter(previous);
-        if (restSecondsLeft > 0) {
-            afterRest = next;
-        } else {
-            startExercise(next);
+        if (restSecondsLeft <= 0) {
+            startPlanned();
         }
+    }
+
+    /**
+     * Starts the exercise at {@link #position}, as prepared by the mode. It is read only now, so
+     * a change made during the rest is respected; if the rest removed it, the run moves on.
+     */
+    private void startPlanned() {
+        if (!goTo(position)) {
+            ended = true;
+            return;
+        }
+        startExercise(mode.prepareNext(sequence.get(position), previous));
+    }
+
+    /**
+     * Moves {@link #position} to {@code index}, or to the first exercise of the next cycle when
+     * {@code index} is past the end of the sequence.
+     *
+     * @return false if there is nothing left to run
+     */
+    private boolean goTo(int index) {
+        if (index < sequence.size()) {
+            position = index;
+            return true;
+        }
+        if (hasAnotherCycle()) {
+            currentCycle++;
+            position = 0;
+            return true;
+        }
+        return false;
+    }
+
+    private boolean hasAnotherCycle() {
+        return currentCycle < getTotalCycles() && !sequence.isEmpty();
     }
 
     private static UnsupportedOperationException notImplemented(String what) {
