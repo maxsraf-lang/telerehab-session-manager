@@ -20,9 +20,10 @@ import java.util.function.Function;
  * {@code MainApp}, the composition root) and attaches to each new session:
  * <ul>
  *   <li>the <b>permanent</b> listeners registered at start-up with {@link #addListener};</li>
+ *   <li>its own {@link SafetyMonitor}, always (D-31): no session can run without the safety
+ *       checks of US-24 and US-25, whatever the composition root registers;</li>
  *   <li>the <b>per-session</b> listeners built by the factories registered with
- *       {@link #addPerSessionListener}, for a listener that needs the session itself, such as the
- *       {@code SafetyMonitor} ({@code s -> new SafetyMonitor(s, s::getCurrentExercise)}).</li>
+ *       {@link #addPerSessionListener}, for a listener that needs the session itself.</li>
  * </ul>
  * So the Start dialog and the Protocols tab receive this service, never each other (Observer
  * without coupling), and a new kind of listener needs no change here (Open/Closed).
@@ -107,6 +108,7 @@ public final class SessionService {
         Objects.requireNonNull(profile, ExerciseSession.PROFILE_REQUIRED_MESSAGE);
         ExerciseSession session = new ExerciseSession(providerFactory);
         permanentListeners.forEach(session::addListener);
+        session.addListener(safetyMonitorFor(session));
         perSessionListeners.forEach(factory -> session.addListener(factory.apply(session)));
         currentSession = session;
         currentRun = null;
@@ -136,6 +138,7 @@ public final class SessionService {
         ProtocolRun run = new ProtocolRun(exercises, protocol.getTargetProfile(), mode,
                 providerFactory);
         permanentListeners.forEach(run::addListener);
+        run.addPerSessionListener(SessionService::safetyMonitorFor);
         perSessionListeners.forEach(run::addPerSessionListener);
         currentRun = run;
         currentSession = null;
@@ -169,6 +172,14 @@ public final class SessionService {
             return !currentRun.isFinished();
         }
         return currentSession != null && !getState().isFinished();
+    }
+
+    /**
+     * The safety checks of one session (US-24, US-25, D-31): the monitor reads the current
+     * exercise and asks that session for the safety pause.
+     */
+    private static SessionListener safetyMonitorFor(ExerciseSession session) {
+        return new SafetyMonitor(session::safetyPause, session::getCurrentExercise);
     }
 
     /** @return the state of the current session, for the message of a refused start */

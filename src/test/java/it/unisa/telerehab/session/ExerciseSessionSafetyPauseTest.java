@@ -191,7 +191,7 @@ class ExerciseSessionSafetyPauseTest {
     /** Creates the session as SessionService does, with its own SafetyMonitor, and starts it. */
     private void start() {
         session = new ExerciseSession(profile -> provider);
-        session.addListener(new SafetyMonitor(session, session::getCurrentExercise));
+        session.addListener(new SafetyMonitor(session::safetyPause, session::getCurrentExercise));
         session.addListener(new SessionListener() {
             @Override
             public void onStateChanged(SessionStateType state) {

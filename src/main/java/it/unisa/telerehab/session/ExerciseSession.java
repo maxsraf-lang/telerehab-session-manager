@@ -28,8 +28,14 @@ import it.unisa.telerehab.telemetry.TelemetryProvider;
  * The session receives a factory of providers, so it never knows the simulator (Adapter, A-11):
  * {@code MainApp} gives a factory that builds a {@code MedsimTelemetryProvider} for the chosen
  * profile, the tests give one that returns a {@code FakeTelemetryProvider}.
+ * <p>
+ * <b>D-31 (Sprint 2 code review).</b> Sessions are created only inside this package, by
+ * {@link SessionService} and {@link ProtocolRun}, which always attach the {@code SafetyMonitor}:
+ * no code outside can start a session without safety checks. {@link #safetyPause} is not public
+ * either; the service gives it to the monitor as a {@link SafetyPauseHandler}
+ * ({@code session::safetyPause}).
  */
-public final class ExerciseSession implements SafetyPauseHandler {
+public final class ExerciseSession {
 
     /** Simulated seconds of each tick; 1 simulated second = 1 real second (US-14, D-06). */
     public static final int TICK_SECONDS = 1;
@@ -49,10 +55,13 @@ public final class ExerciseSession implements SafetyPauseHandler {
     private int elapsedSeconds;
 
     /**
+     * Package-private (D-31): use {@link SessionService#start} or
+     * {@link SessionService#startProtocol}.
+     *
      * @param providerFactory builds the telemetry provider for the profile chosen at start; not null
      * @throws NullPointerException if {@code providerFactory} is null
      */
-    public ExerciseSession(Function<ClinicalProfile, TelemetryProvider> providerFactory) {
+    ExerciseSession(Function<ClinicalProfile, TelemetryProvider> providerFactory) {
         this.providerFactory = Objects.requireNonNull(providerFactory,
                 PROVIDER_FACTORY_REQUIRED_MESSAGE);
     }
@@ -156,13 +165,13 @@ public final class ExerciseSession implements SafetyPauseHandler {
 
     /**
      * Request of a safety pause from the {@code SafetyMonitor} (A-12). The current state decides:
-     * every state ignores it, except Running, which goes to Safety-Paused (A-14).
+     * every state ignores it, except Running, which goes to Safety-Paused (A-14). Package-private
+     * (D-31): only the {@code SafetyMonitor} attached by the service asks for it.
      *
      * @param causes every exceeded limit of the last sample, not null
      * @throws NullPointerException if {@code causes} is null
      */
-    @Override
-    public void safetyPause(List<SafetyCause> causes) {
+    void safetyPause(List<SafetyCause> causes) {
         Objects.requireNonNull(causes, CAUSES_REQUIRED_MESSAGE);
         state.safetyPause(this, causes);
     }

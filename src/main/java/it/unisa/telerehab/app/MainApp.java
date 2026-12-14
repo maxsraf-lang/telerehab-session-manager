@@ -8,7 +8,6 @@ import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
 import it.unisa.telerehab.service.SessionActivity;
 import it.unisa.telerehab.service.SessionHistory;
-import it.unisa.telerehab.session.SafetyMonitor;
 import it.unisa.telerehab.session.SessionService;
 import it.unisa.telerehab.telemetry.MedsimTelemetryProvider;
 import it.unisa.telerehab.ui.CatalogController;
@@ -105,10 +104,8 @@ public class MainApp extends Application {
         DashboardService dashboardService =
                 new DashboardService(catalog, protocolService, sessionHistory);
 
-        // A-14 (US-24, US-25, D-12): every session gets its own SafetyMonitor, which reads the
-        // current exercise and asks that session for the safety pause.
-        sessionService.addPerSessionListener(
-                session -> new SafetyMonitor(session, session::getCurrentExercise));
+        // A-14 (US-24, US-25, D-12): every session gets its own SafetyMonitor; since D-31 the
+        // SessionService attaches it itself, so it cannot be forgotten here.
 
         // One line per controller: which shared services it receives (D-21).
         controllerFactory
