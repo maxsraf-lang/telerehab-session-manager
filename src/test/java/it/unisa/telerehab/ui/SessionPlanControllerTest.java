@@ -17,12 +17,14 @@ import it.unisa.telerehab.session.ProtocolRun;
 import it.unisa.telerehab.telemetry.FakeTelemetryProvider;
 
 /**
- * C-35 (US-22): rows of the upcoming exercises and when "+ Add to session" is enabled. The
- * effect of the add on the run is tested by Christian in ProtocolRunChangesTest (D-30).
+ * C-35 (US-22) and C-36 (US-23): rows of the upcoming exercises and when "+ Add to session" and
+ * "Remove" are enabled. The effect of the changes on the run is tested by Christian in
+ * ProtocolRunChangesTest (D-30).
  */
 class SessionPlanControllerTest {
 
     private static final int SECONDS = 2;
+    private static final int NO_SELECTION = -1;
     private static final Exercise SQUAT = byDuration("Squat", SECONDS);
     private static final Exercise LUNGE = Exercise.builder()
             .name("Lunge")
@@ -56,8 +58,7 @@ class SessionPlanControllerTest {
 
     @Test
     void addIsEnabledOnlyWhileTheRunIsInProgress() {
-        ProtocolRun run = new ProtocolRun(List.of(SQUAT), ClinicalProfileType.CARDIAC_REHAB,
-                ExecutionModeType.SEQUENTIAL.create(1), profile -> new FakeTelemetryProvider());
+        ProtocolRun run = run(SQUAT);
         assertFalse(SessionPlanController.canAdd(run));
 
         run.start();
@@ -71,10 +72,49 @@ class SessionPlanControllerTest {
     }
 
     @Test
+    void removeIsDisabledForASingleExerciseAndWithoutSelection() {
+        assertFalse(SessionPlanController.canRemove(null, 0));
+
+        ProtocolRun run = run(SQUAT, LUNGE);
+        run.start();
+        assertFalse(SessionPlanController.canRemove(run, NO_SELECTION));
+    }
+
+    @Test
+    void removeIsEnabledOnlyOnExercisesNotStartedYet() {
+        ProtocolRun run = run(SQUAT, LUNGE);
+        assertFalse(SessionPlanController.canRemove(run, 0)); // not started
+
+        run.start();
+        // SQUAT is running, so it is not in the list: row 0 is LUNGE, there is no row 1.
+        assertTrue(SessionPlanController.canRemove(run, 0));
+        assertFalse(SessionPlanController.canRemove(run, 1));
+
+        run.removeUpcoming(0);
+        assertEquals(List.of(), SessionPlanController.rows(run.getUpcomingExercises()));
+        assertFalse(SessionPlanController.canRemove(run, 0));
+    }
+
+    @Test
+    void removeIsDisabledAfterTheEndOfTheRun() {
+        ProtocolRun run = run(SQUAT, LUNGE);
+        run.start();
+        run.getCurrentSession().orElseThrow().stop();
+
+        assertTrue(run.isFinished());
+        assertFalse(SessionPlanController.canRemove(run, 0));
+    }
+
+    @Test
     void catalogIsRequired() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> new SessionPlanController(null));
         assertEquals(SessionPlanController.CATALOG_REQUIRED_MESSAGE, e.getMessage());
+    }
+
+    private static ProtocolRun run(Exercise... exercises) {
+        return new ProtocolRun(List.of(exercises), ClinicalProfileType.CARDIAC_REHAB,
+                ExecutionModeType.SEQUENTIAL.create(1), profile -> new FakeTelemetryProvider());
     }
 
     private static Exercise byDuration(String name, int seconds) {

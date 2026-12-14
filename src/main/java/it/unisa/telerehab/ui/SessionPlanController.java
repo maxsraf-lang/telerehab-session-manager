@@ -19,7 +19,12 @@ import javafx.scene.layout.VBox;
 /**
  * Controller of {@code session-plan-view.fxml} (Area C), included in the Session Monitor: the
  * exercises of the running protocol not started yet, and the changes the clinician can make to
- * them during the session: C-35 (US-22) appends an exercise at the end of the remaining sequence.
+ * them during the session: C-35 (US-22) appends an exercise at the end of the remaining sequence,
+ * C-36 (US-23) removes the selected one. The current exercise is not in the list, so it can never
+ * be removed, nor can an exercise already completed.
+ * <p>
+ * Remove asks no confirmation: it changes only this run, not the protocol, and a dialog open
+ * while the run keeps ticking could leave the selected position out of date.
  * <p>
  * Only the run of this session changes, never the protocol (D-43). The rules are in
  * {@link ProtocolRun} (D-30): this class asks the run before every action, so they are not
@@ -45,6 +50,7 @@ public class SessionPlanController implements SessionListener {
     @FXML private VBox planBox;
     @FXML private ListView<String> upcomingList;
     @FXML private Button addButton;
+    @FXML private Button removeButton;
 
     /** The protocol being executed; null for a single exercise. */
     private ProtocolRun run;
@@ -63,6 +69,8 @@ public class SessionPlanController implements SessionListener {
     @FXML
     private void initialize() {
         upcomingList.setPlaceholder(new Label(NOTHING_UPCOMING));
+        upcomingList.getSelectionModel().selectedIndexProperty()
+                .addListener((observable, before, selected) -> updateRemove());
     }
 
     /**
@@ -116,10 +124,30 @@ public class SessionPlanController implements SessionListener {
                 });
     }
 
-    /** Upcoming exercises and buttons, as the run allows them now. */
+    /** C-36 (US-23): the selected exercise, not started yet, leaves the remaining sequence. */
+    @FXML
+    private void onRemove() {
+        int selected = upcomingList.getSelectionModel().getSelectedIndex();
+        // Asked again: the button may be one change old.
+        if (canRemove(run, selected)) {
+            run.removeUpcoming(selected);
+            refresh();
+        }
+    }
+
+    /**
+     * Upcoming exercises and buttons, as the run allows them now. A new list clears the
+     * selection, so a position chosen before a change is never used after it.
+     */
     private void refresh() {
         upcomingList.getItems().setAll(rows(run.getUpcomingExercises()));
         addButton.setDisable(!canAdd(run));
+        updateRemove();
+    }
+
+    private void updateRemove() {
+        removeButton.setDisable(
+                !canRemove(run, upcomingList.getSelectionModel().getSelectedIndex()));
     }
 
     /**
@@ -128,6 +156,17 @@ public class SessionPlanController implements SessionListener {
      */
     static boolean canAdd(ProtocolRun run) {
         return run != null && run.canAddExercise();
+    }
+
+    /**
+     * @param run      the protocol being executed, null for a single exercise
+     * @param selected the selected row, as in {@link ProtocolRun#getUpcomingExercises()}; -1
+     *                 when no row is selected
+     * @return true if that exercise can be removed now: it is not started yet and the run is in
+     *         progress (US-23)
+     */
+    static boolean canRemove(ProtocolRun run, int selected) {
+        return run != null && run.canRemoveUpcoming(selected);
     }
 
     /**
