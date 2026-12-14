@@ -95,11 +95,10 @@ public class MainApp extends Application {
         SessionService sessionService = new SessionService(
                 profile -> new MedsimTelemetryProvider(profile, TELEMETRY_SEED));
         sessionService.addListener(sessionActivity);
-        // C-18 (US-19, D-17): records every finished session, Completed or Stopped.
+        // C-18 (US-19, D-17): records every finished session, Completed or Stopped, with the name
+        // of the exercise or of the protocol (D-24: a protocol is recorded once, at its end).
         SessionHistory sessionHistory = new SessionHistory(
-                () -> sessionService.getCurrentSession()
-                        .map(session -> session.getCurrentExercise().getName())
-                        .orElse(UNKNOWN_SESSION_NAME),
+                () -> sessionService.getCurrentSessionName().orElse(UNKNOWN_SESSION_NAME),
                 Clock.systemDefaultZone());
         sessionService.addListener(sessionHistory);
         // B-26..B-29 (US-45, US-46): the figures of the Home dashboard.

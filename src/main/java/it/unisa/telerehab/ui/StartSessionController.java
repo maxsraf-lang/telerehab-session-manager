@@ -3,8 +3,15 @@ package it.unisa.telerehab.ui;
 import edu.unisa.medsim.ClinicalProfile;
 import edu.unisa.medsim.ClinicalProfileRegistry;
 import it.unisa.telerehab.model.Exercise;
+import it.unisa.telerehab.model.TherapyProtocol;
 import it.unisa.telerehab.session.ExerciseSession;
+import it.unisa.telerehab.session.ProtocolRun;
+import it.unisa.telerehab.session.SequentialMode;
 import it.unisa.telerehab.session.SessionService;
+import java.util.List;
+import java.util.function.Consumer;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.fxml.FXML;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -14,8 +21,10 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 /**
- * Start dialog of a single exercise (D-13, US-14): the clinician chooses the clinical profile of
- * the patient (D-06) and starts the session, which then runs in the Session Monitor (D-14).
+ * Start dialog (D-13, D-24): for a single exercise of the catalog (US-14) the clinician chooses
+ * the clinical profile of the patient (D-06); for a whole protocol (US-20) the profile is the
+ * target profile of the protocol and cannot be changed, and Start is disabled if the protocol is
+ * empty. The session then runs in the Session Monitor (D-14).
  * <p>
  * The session is created by the {@link SessionService}, which attaches every listener (history,
  * Protocols tab, ...), so this dialog does not know them (D-11). If another session is still in
@@ -32,6 +41,7 @@ public class StartSessionController {
     static final String SESSION_SERVICE_REQUIRED_MESSAGE = "Session service is required.";
     static final String REGISTRY_REQUIRED_MESSAGE = "Clinical profile registry is required.";
     static final String VIEW_LOADER_REQUIRED_MESSAGE = "View loader is required.";
+    static final String PROTOCOL_TITLE_FORMAT = "Protocol %s, %d exercises";
     static final String SESSION_IN_PROGRESS_MESSAGE =
             "Another session is still in progress: wait until it ends.";
 
@@ -39,6 +49,11 @@ public class StartSessionController {
     private final ClinicalProfileRegistry profileRegistry;
     private final ViewLoader viewLoader;
     private Exercise exercise;
+    /** The protocol to start and its effective exercises; null when starting one exercise. */
+    private TherapyProtocol protocol;
+    private List<Exercise> protocolExercises = List.of();
+    /** True for a protocol with no exercises: Start stays disabled (US-20). */
+    private final BooleanProperty nothingToRun = new SimpleBooleanProperty(false);
 
     @FXML private Label exerciseNameLabel;
     @FXML private ChoiceBox<ClinicalProfile> profileChoice;
@@ -71,8 +86,9 @@ public class StartSessionController {
     private void initialize() {
         profileChoice.getItems().setAll(profileRegistry.getAll());
         profileChoice.setConverter(new ClinicalProfileConverter());
-        // Start needs a profile (D-06).
-        startButton.disableProperty().bind(profileChoice.valueProperty().isNull());
+        // Start needs a profile (D-06) and, for a protocol, at least one exercise (US-20).
+        startButton.disableProperty().bind(profileChoice.valueProperty().isNull()
+                .or(nothingToRun));
         errorLabel.setText(EMPTY);
     }
 
@@ -84,6 +100,23 @@ public class StartSessionController {
         exerciseNameLabel.setText(exercise.getName());
     }
 
+    /**
+     * Prepares the start of a whole protocol (US-20): the profile is its target profile, shown
+     * and locked; Start is disabled if there is nothing to run.
+     *
+     * @param protocolToStart the protocol selected in the Protocols tab
+     * @param exercises       its effective exercises, in order (D-05)
+     */
+    public void prepareProtocol(TherapyProtocol protocolToStart, List<Exercise> exercises) {
+        protocol = protocolToStart;
+        protocolExercises = List.copyOf(exercises);
+        exerciseNameLabel.setText(String.format(PROTOCOL_TITLE_FORMAT, protocol.getName(),
+                protocolExercises.size()));
+        profileChoice.setValue(protocol.getTargetProfile());
+        profileChoice.setDisable(true);
+        nothingToRun.set(protocolExercises.isEmpty());
+    }
+
     @FXML
     private void onStart() {
         if (sessionService.isSessionInProgress()) {
@@ -92,8 +125,14 @@ public class StartSessionController {
         }
         Window mainWindow = dialogStage().getOwner();
         closeDialog();
-        ExerciseSession session = sessionService.start(exercise, profileChoice.getValue());
-        openMonitor(session, mainWindow);
+        if (protocol != null) {
+            ProtocolRun run = sessionService.startProtocol(protocol, protocolExercises,
+                    new SequentialMode());
+            openMonitor(mainWindow, monitor -> monitor.monitor(run));
+        } else {
+            ExerciseSession session = sessionService.start(exercise, profileChoice.getValue());
+            openMonitor(mainWindow, monitor -> monitor.monitor(session));
+        }
     }
 
     @FXML
@@ -103,11 +142,14 @@ public class StartSessionController {
 
     /**
      * Opens the Session Monitor in its own window, owned by the main window so it stays in front
-     * of it; the monitor ticks the session (D-14).
+     * of it; the monitor ticks the session or the protocol (D-14, D-24).
+     *
+     * @param startFollowing tells the monitor what to follow
      */
-    private void openMonitor(ExerciseSession session, Window mainWindow) {
+    private void openMonitor(Window mainWindow,
+            Consumer<SessionMonitorController> startFollowing) {
         ViewLoader.LoadedView<SessionMonitorController> monitor = viewLoader.load(MONITOR_VIEW);
-        monitor.controller().monitor(session);
+        startFollowing.accept(monitor.controller());
         Stage stage = new Stage();
         stage.initOwner(mainWindow);
         stage.setTitle(MONITOR_WINDOW_TITLE);

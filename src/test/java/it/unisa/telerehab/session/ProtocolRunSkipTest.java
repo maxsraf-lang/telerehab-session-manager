@@ -53,8 +53,8 @@ class ProtocolRunSkipTest {
         assertEquals(SessionStateType.STOPPED, first.getState());
         assertEquals(Optional.of(LUNGE), run.getCurrentExercise());
         assertEquals(SessionStateType.RUNNING, run.getCurrentSession().orElseThrow().getState());
-        assertEquals(List.of(SessionStateType.RUNNING, SessionStateType.STOPPED,
-                SessionStateType.RUNNING), states);
+        // D-24: the Stopped of a skipped exercise is not passed on, the run goes on.
+        assertEquals(List.of(SessionStateType.RUNNING, SessionStateType.RUNNING), states);
         assertFalse(run.isFinished());
     }
 

@@ -51,6 +51,7 @@
                     <Label fx:id="titleLabel" styleClass="section-title"/>
                     <Label fx:id="subtitleLabel" styleClass="muted"/>
                 </VBox>
+                <Button fx:id="startButton" text="&#x25B6; Start" onAction="#onStartProtocol"/>
                 <Button fx:id="undoButton" text="&#x21B6; Undo" onAction="#onUndo"/>
                 <Button fx:id="redoButton" text="&#x21B7; Redo" onAction="#onRedo"/>
                 <Button fx:id="addButton" text="+ Add from catalog" onAction="#onAddFromCatalog"

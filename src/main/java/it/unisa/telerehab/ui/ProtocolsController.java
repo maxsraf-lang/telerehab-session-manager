@@ -72,11 +72,15 @@ import javafx.stage.Stage;
  * C-27 (Edit: values changed only in this protocol), C-17 (Undo and Redo disabled during a
  * session). In Sprint 3: C-38 (no change during a session, D-43) and C-31 (Therapy Modules:
  * multiple selection, Group, a module shown as one expandable row with Ungroup and Duplicate).
+ * D-24 (US-20, Christian): Start opens the Start dialog for the selected protocol; it is disabled
+ * for an empty protocol and during a session.
  */
 public class ProtocolsController {
 
     static final String PROTOCOL_FORM_VIEW = "protocol-form-view.fxml";
     static final String NEW_PROTOCOL_WINDOW_TITLE = "New protocol";
+    static final String START_SESSION_VIEW = "start-session-view.fxml";
+    static final String START_SESSION_WINDOW_TITLE = "Start protocol";
     static final String PROTOCOL_SERVICE_REQUIRED_MESSAGE = "Protocol service is required.";
     static final String CATALOG_REQUIRED_MESSAGE = "Exercise catalog is required.";
     static final String VIEW_LOADER_REQUIRED_MESSAGE = "View loader is required.";
@@ -160,6 +164,7 @@ public class ProtocolsController {
     @FXML private Button undoButton;
     @FXML private Button redoButton;
     @FXML private Button addButton;
+    @FXML private Button startButton;
     @FXML private ListView<ProtocolItem> itemList;
     @FXML private Label lastChangeLabel;
     @FXML private Button deleteButton;
@@ -227,6 +232,29 @@ public class ProtocolsController {
         refreshProtocols();
         form.controller().getCreatedProtocol()
                 .ifPresent(created -> protocolList.getSelectionModel().select(created));
+    }
+
+    /**
+     * D-24 (US-20): opens the Start dialog with the effective exercises of the selected protocol,
+     * in order, so the run executes the values changed in this protocol (D-05).
+     */
+    @FXML
+    private void onStartProtocol() {
+        TherapyProtocol protocol = selectedProtocol();
+        if (protocol == null) {
+            return; // not reachable: the button is disabled in this case
+        }
+        List<Exercise> exercises = protocol.getItems().stream()
+                .flatMap(item -> item.getEffectiveExercises(catalog::findById).stream())
+                .toList();
+        ViewLoader.LoadedView<StartSessionController> start = viewLoader.load(START_SESSION_VIEW);
+        start.controller().prepareProtocol(protocol, exercises);
+        Stage dialog = new Stage();
+        dialog.setTitle(START_SESSION_WINDOW_TITLE);
+        dialog.initOwner(protocolList.getScene().getWindow());
+        dialog.initModality(Modality.WINDOW_MODAL);
+        dialog.setScene(new Scene(start.root()));
+        dialog.showAndWait();
     }
 
     /** C-21 (US-10): the chosen catalog exercise is appended through {@link AddExerciseCommand}. */
@@ -427,6 +455,7 @@ public class ProtocolsController {
         boolean none = protocol == null;
         deleteButton.setDisable(none);
         addButton.setDisable(none);
+        startButton.setDisable(none);
         if (none) {
             titleLabel.setText(NO_SELECTION_TITLE);
             subtitleLabel.setText(EMPTY);
@@ -454,6 +483,8 @@ public class ProtocolsController {
         // button is disabled; the rule is asked to the history, not repeated here.
         boolean locked = !history.canEdit();
         addButton.setDisable(locked);
+        // D-24 (US-20): Start is disabled for an empty protocol and while a session runs.
+        startButton.setDisable(locked || protocol.getItems().isEmpty());
         undoButton.setDisable(locked || !history.canUndo());
         redoButton.setDisable(locked || !history.canRedo());
         updateGroupButton();

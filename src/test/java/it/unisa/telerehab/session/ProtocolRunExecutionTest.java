@@ -24,7 +24,8 @@ import it.unisa.telerehab.telemetry.FakeTelemetryProvider;
 /**
  * Tests for D-23 (US-20): the exercises of a protocol run in order, one session each, with the
  * target profile and one telemetry provider for the whole run (D-10); the mode decides the rest,
- * the next exercise and the cycles.
+ * the next exercise and the cycles. D-24: the listeners see the run as one session, and the
+ * per-session listeners are built for every exercise.
  */
 class ProtocolRunExecutionTest {
 
@@ -37,6 +38,7 @@ class ProtocolRunExecutionTest {
     private FakeTelemetryProvider provider;
     private final List<ClinicalProfile> providersBuiltFor = new ArrayList<>();
     private final List<String> events = new ArrayList<>();
+    private int samples;
     private TestMode mode;
 
     @BeforeEach
@@ -110,19 +112,53 @@ class ProtocolRunExecutionTest {
     }
 
     @Test
-    void listenersFollowEveryExercise() {
+    void listenersSeeTheWholeRunAsOneSession() {
         ProtocolRun run = run(SQUAT, LUNGE);
-        run.addListener(new SessionListener() {
-            @Override
-            public void onStateChanged(SessionStateType state) {
-                events.add(state.getDisplayName());
-            }
-        });
+        run.addListener(recorder());
         run.start();
 
         ticks(run, SQUAT_SECONDS + LUNGE_SECONDS);
 
-        assertEquals(List.of("Running", "Completed", "Running", "Completed"), events);
+        assertEquals(List.of("Running", "Running", "Completed"), events);
+        assertEquals(SQUAT_SECONDS + LUNGE_SECONDS, samples);
+    }
+
+    @Test
+    void stopIsPassedOnToTheListeners() {
+        ProtocolRun run = run(SQUAT, LUNGE);
+        run.addListener(recorder());
+        run.start();
+
+        run.getCurrentSession().orElseThrow().stop();
+
+        assertEquals(List.of("Running", "Stopped"), events);
+    }
+
+    @Test
+    void listenerAddedAfterStartFollowsTheRun() {
+        ProtocolRun run = run(SQUAT, LUNGE);
+        run.start();
+
+        run.addListener(recorder());
+        ticks(run, SQUAT_SECONDS + LUNGE_SECONDS);
+
+        assertEquals(List.of("Running", "Completed"), events);
+    }
+
+    @Test
+    void perSessionListenersAreBuiltForEveryExercise() {
+        List<ExerciseSession> built = new ArrayList<>();
+        ProtocolRun run = run(SQUAT, LUNGE);
+        run.addPerSessionListener(session -> {
+            built.add(session);
+            return new SessionListener() { };
+        });
+        run.start();
+
+        ticks(run, SQUAT_SECONDS);
+
+        assertEquals(2, built.size());
+        assertSame(run.getCurrentSession().orElseThrow(), built.get(1));
     }
 
     @Test
@@ -208,6 +244,21 @@ class ProtocolRunExecutionTest {
         IllegalStateException e = assertThrows(IllegalStateException.class, run::tick);
 
         assertEquals(ProtocolRun.NOT_STARTED_MESSAGE, e.getMessage());
+    }
+
+    /** Records the states (as text) and counts the samples it receives. */
+    private SessionListener recorder() {
+        return new SessionListener() {
+            @Override
+            public void onStateChanged(SessionStateType state) {
+                events.add(state.getDisplayName());
+            }
+
+            @Override
+            public void onSample(TelemetrySample sample) {
+                samples++;
+            }
+        };
     }
 
     private ProtocolRun run(Exercise... exercises) {

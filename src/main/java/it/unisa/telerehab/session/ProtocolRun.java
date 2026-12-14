@@ -20,6 +20,13 @@ import java.util.function.Function;
  * share one {@link TelemetryProvider}, created at start with the target profile of the protocol,
  * so the simulator is not reset between exercises (D-10).
  * <p>
+ * The listeners of the run follow it as one session (D-24): they receive the samples, the time
+ * and the states of every exercise, except the end of an exercise after which the run goes on
+ * (Completed with a next exercise, Stopped by a Skip). So the Session Monitor, the history and
+ * the Protocols tab see Running once and Completed or Stopped only at the end of the run.
+ * Listeners that need the session itself, such as the {@code SafetyMonitor}, are built again
+ * for each exercise ({@link #addPerSessionListener}).
+ * <p>
  * The run ends after the last exercise of the last cycle, or when the clinician stops the
  * current exercise (US-19).
  * <p>
@@ -42,6 +49,8 @@ public final class ProtocolRun {
     static final String PROVIDER_FACTORY_REQUIRED_MESSAGE =
             "A telemetry provider factory is required.";
     static final String LISTENER_REQUIRED_MESSAGE = "A session listener is required.";
+    static final String LISTENER_FACTORY_REQUIRED_MESSAGE =
+            "A per-session listener factory is required.";
     static final String ALREADY_STARTED_MESSAGE = "The protocol run has already started.";
     static final String NOT_STARTED_MESSAGE = "The protocol run has not started yet.";
     static final String EXERCISE_REQUIRED_MESSAGE = "The exercise to add is required.";
@@ -55,6 +64,10 @@ public final class ProtocolRun {
     private final ExecutionMode mode;
     private final Function<ClinicalProfile, TelemetryProvider> providerFactory;
     private final List<SessionListener> listeners = new ArrayList<>();
+    private final List<Function<ExerciseSession, SessionListener>> perSessionListeners =
+            new ArrayList<>();
+    /** Attached to every session: keeps the peaks and passes the events on to the listeners. */
+    private final SessionListener relay = new Relay();
 
     private TelemetryProvider provider;
     private ExerciseSession currentSession;
@@ -66,6 +79,8 @@ public final class ProtocolRun {
     private int restSecondsLeft;
     /** The exercise just finished, given to the mode when the next one starts. */
     private ExerciseResult previous;
+    /** True while {@link #skip()} stops the current exercise, so the run does not end. */
+    private boolean skipping;
     private boolean ended;
 
     /**
@@ -97,14 +112,26 @@ public final class ProtocolRun {
     }
 
     /**
-     * Registers a listener that follows every exercise of the run: it is attached to the session
-     * of each exercise before that session starts, so it also receives Running.
+     * Registers a listener that follows the whole run as one session (see the class comment). It
+     * can be added before or after {@link #start()}.
      *
      * @param listener the observer, not null
      * @throws NullPointerException if {@code listener} is null
      */
     public void addListener(SessionListener listener) {
         listeners.add(Objects.requireNonNull(listener, LISTENER_REQUIRED_MESSAGE));
+    }
+
+    /**
+     * Registers a factory that builds one new listener for the session of each exercise, before
+     * that session starts (the {@code SafetyMonitor} calls back {@code safetyPause} on it).
+     *
+     * @param factory builds the listener from the new session, not null
+     * @throws NullPointerException if {@code factory} is null
+     */
+    public void addPerSessionListener(Function<ExerciseSession, SessionListener> factory) {
+        perSessionListeners.add(Objects.requireNonNull(factory,
+                LISTENER_FACTORY_REQUIRED_MESSAGE));
     }
 
     /**
@@ -220,7 +247,9 @@ public final class ProtocolRun {
         if (!canSkip()) {
             throw new IllegalStateException(CANNOT_SKIP_MESSAGE);
         }
+        skipping = true;
         currentSession.stop();
+        skipping = false;
         previous = resultOfCurrent();
         goTo(position + 1); // there is a next exercise: checked by canSkip()
         startPlanned();
@@ -299,16 +328,16 @@ public final class ProtocolRun {
     private void startExercise(Exercise exercise) {
         peakHeartRateBpm = 0;
         peakFatigueIndex = 0;
-        currentSession = new ExerciseSession(chosenProfile -> provider);
-        listeners.forEach(currentSession::addListener);
-        currentSession.addListener(new SessionListener() {
-            @Override
-            public void onSample(TelemetrySample sample) {
-                peakHeartRateBpm = Math.max(peakHeartRateBpm, sample.getHeartRateBpm());
-                peakFatigueIndex = Math.max(peakFatigueIndex, sample.getFatigueIndex());
-            }
-        });
-        currentSession.start(exercise, profile);
+        ExerciseSession session = new ExerciseSession(chosenProfile -> provider);
+        session.addListener(relay);
+        perSessionListeners.forEach(factory -> session.addListener(factory.apply(session)));
+        currentSession = session;
+        session.start(exercise, profile);
+    }
+
+    /** @return true if another exercise follows the current one, in this cycle or the next */
+    private boolean hasExerciseAfterCurrent() {
+        return position + 1 < sequence.size() || hasAnotherCycle();
     }
 
     /** After a Completed exercise: the end, or the rest from the mode and the next exercise. */
@@ -363,5 +392,31 @@ public final class ProtocolRun {
 
     private boolean hasAnotherCycle() {
         return currentCycle < getTotalCycles() && !sequence.isEmpty();
+    }
+
+    /** Keeps the peaks of the current exercise and passes its events on to the listeners. */
+    private final class Relay implements SessionListener {
+
+        @Override
+        public void onSample(TelemetrySample sample) {
+            peakHeartRateBpm = Math.max(peakHeartRateBpm, sample.getHeartRateBpm());
+            peakFatigueIndex = Math.max(peakFatigueIndex, sample.getFatigueIndex());
+            listeners.forEach(listener -> listener.onSample(sample));
+        }
+
+        @Override
+        public void onTimeChanged(int elapsedSeconds, int remainingSeconds) {
+            listeners.forEach(listener -> listener.onTimeChanged(elapsedSeconds,
+                    remainingSeconds));
+        }
+
+        @Override
+        public void onStateChanged(SessionStateType state) {
+            boolean runGoesOn = (state == SessionStateType.COMPLETED && hasExerciseAfterCurrent())
+                    || (state == SessionStateType.STOPPED && skipping);
+            if (!runGoesOn) {
+                listeners.forEach(listener -> listener.onStateChanged(state));
+            }
+        }
     }
 }
