@@ -1,8 +1,10 @@
 package it.unisa.telerehab.ui;
 
 import java.util.Objects;
+import java.util.Optional;
 
 import edu.unisa.medsim.TelemetrySample;
+import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.session.ExerciseSession;
 import it.unisa.telerehab.session.ProtocolRun;
 import it.unisa.telerehab.session.SessionListener;
@@ -35,7 +37,9 @@ import javafx.util.Duration;
  * <p>
  * A whole protocol (US-20, D-24) is followed in the same window: the monitor ticks the
  * {@link ProtocolRun}, which sends it the events of every exercise as one session, and the
- * buttons act on the session of the current exercise.
+ * buttons act on the session of the current exercise. The title is the current exercise and a
+ * line shows the next one, "-" on the last one (US-21, D-25); Skip moves to the next exercise
+ * and is enabled only when the run allows it (US-18, D-26), never for a single exercise.
  * <p>
  * When the session enters Safety-Paused, an alert lists every cause with its value and limit
  * (US-24, US-25, A-15). After a safety pause, Resume is enabled too, but it asks the clinician
@@ -58,6 +62,7 @@ public class SessionMonitorController implements SessionListener {
 
     @FXML private Label exerciseNameLabel;
     @FXML private Label stateLabel;
+    @FXML private Label nextExerciseLabel;
     @FXML private Label elapsedValue;
     @FXML private Label remainingValue;
     @FXML private Label heartRateValue;
@@ -67,6 +72,7 @@ public class SessionMonitorController implements SessionListener {
     @FXML private Button pauseButton;
     @FXML private Button resumeButton;
     @FXML private Button stopButton;
+    @FXML private Button skipButton;
 
     /** The session of the current exercise. */
     private ExerciseSession session;
@@ -111,7 +117,13 @@ public class SessionMonitorController implements SessionListener {
     private void follow(Runnable tick) {
         showCurrentExercise();
         ticker = new Timeline(new KeyFrame(Duration.seconds(ExerciseSession.TICK_SECONDS),
-                event -> tick.run()));
+                event -> {
+                    tick.run();
+                    // A rest, or an exercise added or removed (D-30), changes the next exercise
+                    // and Skip without a change of state.
+                    showNextExercise();
+                    updateButtons();
+                }));
         ticker.setCycleCount(Animation.INDEFINITE);
         ticker.play();
     }
@@ -121,7 +133,22 @@ public class SessionMonitorController implements SessionListener {
         exerciseNameLabel.setText(session.getCurrentExercise().getName());
         stateLabel.setText(session.getState().getDisplayName());
         onTimeChanged(session.getElapsedSeconds(), session.getRemainingSeconds());
+        showNextExercise();
         updateButtons();
+    }
+
+    /** Next exercise of the protocol; always "-" for a single exercise (US-21). */
+    private void showNextExercise() {
+        Optional<Exercise> next = run == null ? Optional.empty() : run.getNextExercise();
+        nextExerciseLabel.setText(nextExerciseText(next));
+    }
+
+    /**
+     * @param next the next exercise, empty on the last one
+     * @return its name, or "-" when there is none (US-21)
+     */
+    static String nextExerciseText(Optional<Exercise> next) {
+        return next.map(Exercise::getName).orElse(NO_VALUE);
     }
 
     @Override
@@ -144,6 +171,7 @@ public class SessionMonitorController implements SessionListener {
             // In a protocol, Running can come from the session of the next exercise.
             run.getCurrentSession().ifPresent(current -> session = current);
             exerciseNameLabel.setText(session.getCurrentExercise().getName());
+            showNextExercise();
         }
         stateLabel.setText(state.getDisplayName());
         updateButtons();
@@ -176,6 +204,14 @@ public class SessionMonitorController implements SessionListener {
         }
     }
 
+    /** US-18 (D-26): Skip asks the run again, as the button may be one tick old. */
+    @FXML
+    private void onSkip() {
+        if (run != null && run.canSkip()) {
+            run.skip();
+        }
+    }
+
     @FXML
     private void onStop() {
         if (confirmStop()) {
@@ -188,6 +224,7 @@ public class SessionMonitorController implements SessionListener {
         pauseButton.setDisable(!session.canPause());
         resumeButton.setDisable(!(session.canResume() || session.canConfirmResume()));
         stopButton.setDisable(!session.canStop());
+        skipButton.setDisable(run == null || !run.canSkip());
     }
 
     /**
