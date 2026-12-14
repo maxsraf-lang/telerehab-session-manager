@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,9 +20,9 @@ import it.unisa.telerehab.service.ProtocolService;
 import it.unisa.telerehab.service.SessionHistory;
 
 /**
- * Tests of the home screen (B-24, B-27, US-60, US-45): each entry shows the right screen, the
- * main window opens on the Home tab with home-view.fxml in place of hello-view.fxml, and the
- * view has the "Most prescribed exercises" panel.
+ * Tests of the home screen (B-24, B-27, B-29, US-60, US-45, US-46): each entry shows the right
+ * screen, the main window opens on the Home tab with home-view.fxml in place of hello-view.fxml,
+ * and the view has the two dashboard panels.
  */
 class HomeControllerTest {
 
@@ -91,6 +92,21 @@ class HomeControllerTest {
         String homeView = read("home-view.fxml");
         assertTrue(homeView.contains("Most prescribed exercises"));
         assertTrue(homeView.contains("fx:id=\"mostPrescribedBox\""));
+    }
+
+    @Test
+    void homeViewHasTheRecentlyCompletedPanel() throws IOException {
+        String homeView = read("home-view.fxml");
+        assertTrue(homeView.contains("Recently completed protocols"));
+        assertTrue(homeView.contains("fx:id=\"recentlyCompletedBox\""));
+    }
+
+    @Test
+    void endedAtTextShowsDayMonthYearAndTime() {
+        assertEquals("14 Dec 2026, 10:30",
+                HomeController.endedAtText(LocalDateTime.of(2026, 12, 14, 10, 30)));
+        assertEquals("3 Jan 2027, 09:05",
+                HomeController.endedAtText(LocalDateTime.of(2027, 1, 3, 9, 5)));
     }
 
     @Test
