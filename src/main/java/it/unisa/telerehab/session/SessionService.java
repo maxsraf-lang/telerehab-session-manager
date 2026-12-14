@@ -122,20 +122,22 @@ public final class SessionService {
      * listener and starts the first exercise (US-20, D-24).
      *
      * @param protocol  the protocol to execute: its name and target profile, not null
-     * @param exercises the effective exercises of the protocol in order (D-05), not empty
+     * @param blocks    the effective exercises of each item of the protocol, in order (D-05): one
+     *                  for an exercise, all of them for a module, so the run can skip a module
+     *                  (C-37); at least one exercise in total
      * @param mode      the execution mode chosen in the Start dialog (US-32), not null
      * @return the started run, which the Session Monitor drives with {@code tick()}
      * @throws NullPointerException     if an argument is null; no run is created
-     * @throws IllegalArgumentException if {@code exercises} is empty (empty protocol)
+     * @throws IllegalArgumentException if {@code blocks} contain no exercise (empty protocol)
      * @throws IllegalStateException    if another session is in progress; it is not touched
      */
-    public ProtocolRun startProtocol(TherapyProtocol protocol, List<Exercise> exercises,
+    public ProtocolRun startProtocol(TherapyProtocol protocol, List<List<Exercise>> blocks,
             ExecutionMode mode) {
         if (isSessionInProgress()) {
             throw new IllegalStateException(SESSION_IN_PROGRESS_MESSAGE + getState());
         }
         Objects.requireNonNull(protocol, PROTOCOL_REQUIRED_MESSAGE);
-        ProtocolRun run = new ProtocolRun(exercises, protocol.getTargetProfile(), mode,
+        ProtocolRun run = ProtocolRun.inBlocks(blocks, protocol.getTargetProfile(), mode,
                 providerFactory);
         permanentListeners.forEach(run::addListener);
         run.addPerSessionListener(SessionService::safetyMonitorFor);

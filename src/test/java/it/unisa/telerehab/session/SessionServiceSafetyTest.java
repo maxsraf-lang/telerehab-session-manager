@@ -53,7 +53,7 @@ class SessionServiceSafetyTest {
         SessionService service = serviceGiving(SAFE, SAFE, HEART_RATE_TOO_HIGH);
         ProtocolRun run = service.startProtocol(
                 new TherapyProtocol("Knee rehab", ClinicalProfileType.CARDIAC_REHAB),
-                List.of(SQUAT, LUNGE), new SequentialMode());
+                List.of(List.of(SQUAT), List.of(LUNGE)), new SequentialMode());
 
         for (int i = 0; i <= SECONDS; i++) {
             run.tick();

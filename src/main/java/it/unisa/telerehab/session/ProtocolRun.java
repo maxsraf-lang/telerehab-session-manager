@@ -5,6 +5,7 @@ import edu.unisa.medsim.TelemetrySample;
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.telemetry.TelemetryProvider;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -38,6 +39,13 @@ import java.util.function.Function;
  * (US-22, D-11) and remove an exercise not started yet (US-23). These changes act on the
  * sequence of this run, a copy made at creation, never on the protocol (D-43). In Circuit mode
  * the changed sequence is also the one of the next cycles.
+ * <p>
+ * C-37 (US-54): a run created with {@link #inBlocks} knows which exercises come from the same
+ * module of the protocol (one block per item of the protocol). Skip module jumps to the first
+ * exercise after the module, with the same rules as Skip. An added exercise is a block of its own.
+ * C-39/C-40 (US-57, US-58): an exercise not started yet can be moved one place up or down; a
+ * module whose exercises are no longer next to each other is skipped only up to the first
+ * exercise of another block.
  */
 public final class ProtocolRun {
 
@@ -58,8 +66,17 @@ public final class ProtocolRun {
             "An exercise can be added only while the protocol is running.";
     static final String NOT_REMOVABLE_MESSAGE = "No upcoming exercise to remove at position ";
     static final String CANNOT_SKIP_MESSAGE = "The current exercise cannot be skipped now.";
+    static final String CANNOT_SKIP_MODULE_MESSAGE = "The current module cannot be skipped now.";
+    static final String NOT_MOVABLE_MESSAGE = "No upcoming exercise to move at position ";
 
     private final List<Exercise> sequence;
+    /**
+     * Block of each exercise of {@link #sequence}, at the same positions: the exercises of one
+     * module of the protocol share their block (C-37).
+     */
+    private final List<Integer> blockOf = new ArrayList<>();
+    /** Block given to the next added exercise. */
+    private int nextBlock;
     private final ClinicalProfile profile;
     private final ExecutionMode mode;
     private final Function<ClinicalProfile, TelemetryProvider> providerFactory;
@@ -100,10 +117,42 @@ public final class ProtocolRun {
             throw new IllegalArgumentException(NO_EXERCISES_MESSAGE);
         }
         this.sequence = new ArrayList<>(List.copyOf(exercises));
+        for (int index = 0; index < sequence.size(); index++) {
+            blockOf.add(index); // without blocks, every exercise is a block of its own
+        }
+        nextBlock = sequence.size();
         this.profile = Objects.requireNonNull(profile, PROFILE_REQUIRED_MESSAGE);
         this.mode = Objects.requireNonNull(mode, MODE_REQUIRED_MESSAGE);
         this.providerFactory = Objects.requireNonNull(providerFactory,
                 PROVIDER_FACTORY_REQUIRED_MESSAGE);
+    }
+
+    /**
+     * Creates a run that knows the modules of the protocol (C-37, US-54): one block for each item
+     * of the protocol, in order, with its effective exercises (one for an exercise, all of them
+     * for a module). An empty block, such as an exercise no longer in the catalog, is ignored.
+     *
+     * @param blocks          the effective exercises of each item of the protocol, in order
+     * @param profile         the target profile of the protocol (US-20), not null
+     * @param mode            the execution mode chosen in the Start dialog (US-32), not null
+     * @param providerFactory builds the telemetry provider once for the whole run (D-10)
+     * @return the run, not started
+     * @throws NullPointerException     if an argument, a block or an exercise is null
+     * @throws IllegalArgumentException if the blocks contain no exercise
+     */
+    public static ProtocolRun inBlocks(List<List<Exercise>> blocks, ClinicalProfile profile,
+            ExecutionMode mode, Function<ClinicalProfile, TelemetryProvider> providerFactory) {
+        Objects.requireNonNull(blocks, EXERCISES_REQUIRED_MESSAGE);
+        List<Exercise> exercises = new ArrayList<>();
+        blocks.forEach(block -> exercises.addAll(
+                Objects.requireNonNull(block, EXERCISES_REQUIRED_MESSAGE)));
+        ProtocolRun run = new ProtocolRun(exercises, profile, mode, providerFactory);
+        run.blockOf.clear();
+        for (int block = 0; block < blocks.size(); block++) {
+            run.blockOf.addAll(Collections.nCopies(blocks.get(block).size(), block));
+        }
+        run.nextBlock = blocks.size();
+        return run;
     }
 
     /** @return the execution mode chosen at start; it cannot change afterwards (US-32) */
@@ -230,11 +279,7 @@ public final class ProtocolRun {
      *         and the run is not resting
      */
     public boolean canSkip() {
-        if (!isInProgress() || restSecondsLeft > 0 || getNextExercise().isEmpty()) {
-            return false;
-        }
-        SessionStateType state = currentSession.getState();
-        return state == SessionStateType.RUNNING || state == SessionStateType.PAUSED;
+        return canLeaveCurrent() && getNextExercise().isPresent();
     }
 
     /**
@@ -247,12 +292,35 @@ public final class ProtocolRun {
         if (!canSkip()) {
             throw new IllegalStateException(CANNOT_SKIP_MESSAGE);
         }
-        skipping = true;
-        currentSession.stop();
-        skipping = false;
-        previous = resultOfCurrent();
-        goTo(position + 1); // there is a next exercise: checked by canSkip()
-        startPlanned();
+        skipTo(position + 1); // there is a next exercise: checked by canSkip()
+    }
+
+    /**
+     * @return true if Skip module is allowed (US-54, C-37): the current exercise belongs to a
+     *         module of more than one exercise, an exercise follows the module (in this cycle or
+     *         the next) and, as for Skip, the run is not resting and the exercise is Running or
+     *         Paused, never Safety-Paused (US-26)
+     */
+    public boolean canSkipModule() {
+        if (!canLeaveCurrent()) {
+            return false;
+        }
+        int afterModule = endOfCurrentBlock();
+        boolean inModule = afterModule - startOfCurrentBlock() > 1;
+        return inModule && (afterModule < sequence.size() || hasAnotherCycle());
+    }
+
+    /**
+     * Stops the current exercise and starts at once the first exercise after its module, without
+     * a rest (US-54). The mode receives the result of the stopped exercise, as for Skip.
+     *
+     * @throws IllegalStateException if Skip module is not allowed now ({@link #canSkipModule()})
+     */
+    public void skipModule() {
+        if (!canSkipModule()) {
+            throw new IllegalStateException(CANNOT_SKIP_MODULE_MESSAGE);
+        }
+        skipTo(endOfCurrentBlock());
     }
 
     /** @return true if an exercise can be added now: the run has started and not ended (US-22) */
@@ -274,6 +342,7 @@ public final class ProtocolRun {
             throw new IllegalStateException(CANNOT_ADD_MESSAGE);
         }
         sequence.add(exercise);
+        blockOf.add(nextBlock++); // never part of a module (C-37)
     }
 
     /**
@@ -296,7 +365,56 @@ public final class ProtocolRun {
         if (!canRemoveUpcoming(position)) {
             throw new IllegalArgumentException(NOT_REMOVABLE_MESSAGE + position);
         }
-        sequence.remove(firstNotStarted() + position);
+        int index = firstNotStarted() + position;
+        sequence.remove(index);
+        blockOf.remove(index);
+    }
+
+    /**
+     * @param upcomingPosition as in {@link #getUpcomingExercises()}
+     * @return true if that exercise can go one place up (US-57): it is not started yet and is not
+     *         the first upcoming one, which would pass the current exercise
+     */
+    public boolean canMoveUpcomingUp(int upcomingPosition) {
+        return canRemoveUpcoming(upcomingPosition) && upcomingPosition > 0;
+    }
+
+    /**
+     * @param upcomingPosition as in {@link #getUpcomingExercises()}
+     * @return true if that exercise can go one place down (US-58): it is not started yet and is
+     *         not the last one
+     */
+    public boolean canMoveUpcomingDown(int upcomingPosition) {
+        return canRemoveUpcoming(upcomingPosition)
+                && upcomingPosition < getUpcomingExercises().size() - 1;
+    }
+
+    /**
+     * Swaps an exercise not started yet with the one before it (US-57); the protocol does not
+     * change (D-43).
+     *
+     * @param upcomingPosition as in {@link #getUpcomingExercises()}
+     * @throws IllegalArgumentException if it cannot move up ({@link #canMoveUpcomingUp})
+     */
+    public void moveUpcomingUp(int upcomingPosition) {
+        if (!canMoveUpcomingUp(upcomingPosition)) {
+            throw new IllegalArgumentException(NOT_MOVABLE_MESSAGE + upcomingPosition);
+        }
+        swapWithNext(firstNotStarted() + upcomingPosition - 1);
+    }
+
+    /**
+     * Swaps an exercise not started yet with the one after it (US-58); the protocol does not
+     * change (D-43).
+     *
+     * @param upcomingPosition as in {@link #getUpcomingExercises()}
+     * @throws IllegalArgumentException if it cannot move down ({@link #canMoveUpcomingDown})
+     */
+    public void moveUpcomingDown(int upcomingPosition) {
+        if (!canMoveUpcomingDown(upcomingPosition)) {
+            throw new IllegalArgumentException(NOT_MOVABLE_MESSAGE + upcomingPosition);
+        }
+        swapWithNext(firstNotStarted() + upcomingPosition);
     }
 
     /** @return the cycle being executed, from 1 to {@link #getTotalCycles()} (US-36) */
@@ -312,6 +430,55 @@ public final class ProtocolRun {
     /** @return the seconds left of the current rest, 0 when not resting (Adaptive mode, A-19) */
     public int getRestSecondsLeft() {
         return restSecondsLeft;
+    }
+
+    /**
+     * @return true if the current exercise can be left for another one (Skip, Skip module): the
+     *         run is in progress and not resting, the exercise is Running or Paused (D-08)
+     */
+    private boolean canLeaveCurrent() {
+        if (!isInProgress() || restSecondsLeft > 0) {
+            return false;
+        }
+        SessionStateType state = currentSession.getState();
+        return state == SessionStateType.RUNNING || state == SessionStateType.PAUSED;
+    }
+
+    /**
+     * Stops the current exercise without ending the run and starts the one at {@code index}
+     * (or the first of the next cycle), without a rest.
+     */
+    private void skipTo(int index) {
+        skipping = true;
+        currentSession.stop();
+        skipping = false;
+        previous = resultOfCurrent();
+        goTo(index); // there is an exercise there: checked by the caller
+        startPlanned();
+    }
+
+    /** @return the index of the first exercise of the current block, next to each other */
+    private int startOfCurrentBlock() {
+        int start = position;
+        while (start > 0 && blockOf.get(start - 1).equals(blockOf.get(position))) {
+            start--;
+        }
+        return start;
+    }
+
+    /** @return the index just after the last exercise of the current block, next to each other */
+    private int endOfCurrentBlock() {
+        int end = position + 1;
+        while (end < sequence.size() && blockOf.get(end).equals(blockOf.get(position))) {
+            end++;
+        }
+        return end;
+    }
+
+    /** Swaps the exercise at {@code index} with the next one, with their blocks (C-39, C-40). */
+    private void swapWithNext(int index) {
+        Collections.swap(sequence, index, index + 1);
+        Collections.swap(blockOf, index, index + 1);
     }
 
     /** @return true if the run has started and has not ended */

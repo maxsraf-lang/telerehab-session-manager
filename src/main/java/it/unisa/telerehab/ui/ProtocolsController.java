@@ -247,7 +247,8 @@ public class ProtocolsController {
 
     /**
      * D-24 (US-20): opens the Start dialog with the effective exercises of the selected protocol,
-     * in order, so the run executes the values changed in this protocol (D-05).
+     * in order, so the run executes the values changed in this protocol (D-05). Each item is one
+     * block, so the run knows where a module ends (C-37, US-54).
      */
     @FXML
     private void onStartProtocol() {
@@ -255,11 +256,11 @@ public class ProtocolsController {
         if (protocol == null) {
             return; // not reachable: the button is disabled in this case
         }
-        List<Exercise> exercises = protocol.getItems().stream()
-                .flatMap(item -> item.getEffectiveExercises(catalog::findById).stream())
+        List<List<Exercise>> blocks = protocol.getItems().stream()
+                .map(item -> item.getEffectiveExercises(catalog::findById))
                 .toList();
         ViewLoader.LoadedView<StartSessionController> start = viewLoader.load(START_SESSION_VIEW);
-        start.controller().prepareProtocol(protocol, exercises);
+        start.controller().prepareProtocol(protocol, blocks);
         Stage dialog = new Stage();
         dialog.setTitle(START_SESSION_WINDOW_TITLE);
         dialog.initOwner(protocolList.getScene().getWindow());

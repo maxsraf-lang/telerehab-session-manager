@@ -29,7 +29,7 @@ class SessionServiceProtocolTest {
     private static final int SECONDS = 2;
     private static final Exercise SQUAT = exercise("Squat");
     private static final Exercise LUNGE = exercise("Lunge");
-    private static final List<Exercise> EXERCISES = List.of(SQUAT, LUNGE);
+    private static final List<List<Exercise>> BLOCKS = List.of(List.of(SQUAT), List.of(LUNGE));
 
     private SessionService service;
     private final List<ClinicalProfile> profilesAsked = new ArrayList<>();
@@ -57,7 +57,7 @@ class SessionServiceProtocolTest {
 
     @Test
     void protocolStartsWithItsTargetProfile() {
-        ProtocolRun run = service.startProtocol(protocol, EXERCISES, new SequentialMode());
+        ProtocolRun run = service.startProtocol(protocol, BLOCKS, new SequentialMode());
 
         assertEquals(Optional.of(SQUAT), run.getCurrentExercise());
         assertEquals(List.of(TARGET), profilesAsked);
@@ -68,7 +68,7 @@ class SessionServiceProtocolTest {
 
     @Test
     void permanentListenersFollowTheWholeProtocol() {
-        ProtocolRun run = service.startProtocol(protocol, EXERCISES, new SequentialMode());
+        ProtocolRun run = service.startProtocol(protocol, BLOCKS, new SequentialMode());
 
         ticks(run, 2 * SECONDS);
 
@@ -78,7 +78,7 @@ class SessionServiceProtocolTest {
 
     @Test
     void everyExerciseGetsItsPerSessionListener() {
-        ProtocolRun run = service.startProtocol(protocol, EXERCISES, new SequentialMode());
+        ProtocolRun run = service.startProtocol(protocol, BLOCKS, new SequentialMode());
 
         ticks(run, SECONDS);
 
@@ -88,7 +88,7 @@ class SessionServiceProtocolTest {
 
     @Test
     void protocolIsInProgressUntilItsLastExerciseEnds() {
-        ProtocolRun run = service.startProtocol(protocol, EXERCISES, new SequentialMode());
+        ProtocolRun run = service.startProtocol(protocol, BLOCKS, new SequentialMode());
         ticks(run, SECONDS);
         assertTrue(service.isSessionInProgress());
 
@@ -99,11 +99,11 @@ class SessionServiceProtocolTest {
 
     @Test
     void noOtherStartWhileAProtocolIsInProgress() {
-        service.startProtocol(protocol, EXERCISES, new SequentialMode());
+        service.startProtocol(protocol, BLOCKS, new SequentialMode());
 
         assertThrows(IllegalStateException.class, () -> service.start(LUNGE, OTHER));
         assertThrows(IllegalStateException.class,
-                () -> service.startProtocol(protocol, EXERCISES, new SequentialMode()));
+                () -> service.startProtocol(protocol, BLOCKS, new SequentialMode()));
     }
 
     @Test
@@ -111,7 +111,7 @@ class SessionServiceProtocolTest {
         service.start(SQUAT, OTHER);
 
         assertThrows(IllegalStateException.class,
-                () -> service.startProtocol(protocol, EXERCISES, new SequentialMode()));
+                () -> service.startProtocol(protocol, BLOCKS, new SequentialMode()));
         assertEquals(Optional.of("Squat"), service.getCurrentSessionName());
     }
 
@@ -128,14 +128,14 @@ class SessionServiceProtocolTest {
     @Test
     void missingProtocolIsRejected() {
         NullPointerException e = assertThrows(NullPointerException.class,
-                () -> service.startProtocol(null, EXERCISES, new SequentialMode()));
+                () -> service.startProtocol(null, BLOCKS, new SequentialMode()));
 
         assertEquals(SessionService.PROTOCOL_REQUIRED_MESSAGE, e.getMessage());
     }
 
     @Test
     void singleExerciseAfterAProtocolIsFollowedAsBefore() {
-        ProtocolRun run = service.startProtocol(protocol, EXERCISES, new SequentialMode());
+        ProtocolRun run = service.startProtocol(protocol, BLOCKS, new SequentialMode());
         ticks(run, 2 * SECONDS);
 
         ExerciseSession session = service.start(SQUAT, OTHER);

@@ -17,15 +17,15 @@ import it.unisa.telerehab.session.ProtocolRun;
 import it.unisa.telerehab.telemetry.FakeTelemetryProvider;
 
 /**
- * C-35 (US-22) and C-36 (US-23): rows of the upcoming exercises and when "+ Add to session" and
- * "Remove" are enabled. The effect of the changes on the run is tested by Christian in
- * ProtocolRunChangesTest (D-30).
+ * C-35 (US-22), C-36 (US-23), C-37 (US-54), C-39/C-40 (US-57, US-58): rows of the upcoming
+ * exercises and when each button of the section is enabled. The effect of the changes on the run
+ * is tested in ProtocolRunChangesTest (D-30) and ProtocolRunModulesTest.
  */
 class SessionPlanControllerTest {
 
     private static final int SECONDS = 2;
-    private static final int NO_SELECTION = -1;
     private static final Exercise SQUAT = byDuration("Squat", SECONDS);
+    private static final Exercise PLANK = byDuration("Plank", SECONDS);
     private static final Exercise LUNGE = Exercise.builder()
             .name("Lunge")
             .district(AnatomicalDistrict.LOWER_LIMB)
@@ -77,7 +77,7 @@ class SessionPlanControllerTest {
 
         ProtocolRun run = run(SQUAT, LUNGE);
         run.start();
-        assertFalse(SessionPlanController.canRemove(run, NO_SELECTION));
+        assertFalse(SessionPlanController.canRemove(run, SessionPlanController.NO_SELECTION));
     }
 
     @Test
@@ -103,6 +103,41 @@ class SessionPlanControllerTest {
 
         assertTrue(run.isFinished());
         assertFalse(SessionPlanController.canRemove(run, 0));
+    }
+
+    @Test
+    void everyButtonIsDisabledForASingleExercise() {
+        assertFalse(SessionPlanController.canSkipModule(null));
+        assertFalse(SessionPlanController.canMoveUp(null, 1));
+        assertFalse(SessionPlanController.canMoveDown(null, 0));
+    }
+
+    @Test
+    void moveButtonsFollowTheSelectedRow() {
+        ProtocolRun run = run(SQUAT, LUNGE, PLANK);
+        run.start();
+        // rows: 0 = LUNGE, 1 = PLANK
+
+        assertFalse(SessionPlanController.canMoveUp(run, SessionPlanController.NO_SELECTION));
+        assertFalse(SessionPlanController.canMoveDown(run, SessionPlanController.NO_SELECTION));
+        assertFalse(SessionPlanController.canMoveUp(run, 0));
+        assertTrue(SessionPlanController.canMoveDown(run, 0));
+        assertTrue(SessionPlanController.canMoveUp(run, 1));
+        assertFalse(SessionPlanController.canMoveDown(run, 1));
+    }
+
+    @Test
+    void skipModuleIsEnabledOnlyInsideAModuleWithSomethingAfterIt() {
+        ProtocolRun withoutModules = run(SQUAT, LUNGE);
+        withoutModules.start();
+        assertFalse(SessionPlanController.canSkipModule(withoutModules));
+
+        ProtocolRun withModule = ProtocolRun.inBlocks(
+                List.of(List.of(SQUAT, LUNGE), List.of(PLANK)),
+                ClinicalProfileType.CARDIAC_REHAB, ExecutionModeType.SEQUENTIAL.create(1),
+                profile -> new FakeTelemetryProvider());
+        withModule.start();
+        assertTrue(SessionPlanController.canSkipModule(withModule));
     }
 
     @Test

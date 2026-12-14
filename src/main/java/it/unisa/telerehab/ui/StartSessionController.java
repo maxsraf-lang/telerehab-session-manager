@@ -55,9 +55,12 @@ public class StartSessionController {
     private final ClinicalProfileRegistry profileRegistry;
     private final ViewLoader viewLoader;
     private Exercise exercise;
-    /** The protocol to start and its effective exercises; null when starting one exercise. */
+    /**
+     * The protocol to start and its effective exercises, one block per item of the protocol
+     * (C-37); null when starting one exercise.
+     */
     private TherapyProtocol protocol;
-    private List<Exercise> protocolExercises = List.of();
+    private List<List<Exercise>> protocolBlocks = List.of();
     /** True for a protocol with no exercises: Start stays disabled (US-20). */
     private final BooleanProperty nothingToRun = new SimpleBooleanProperty(false);
 
@@ -125,16 +128,18 @@ public class StartSessionController {
      * and locked; Start is disabled if there is nothing to run.
      *
      * @param protocolToStart the protocol selected in the Protocols tab
-     * @param exercises       its effective exercises, in order (D-05)
+     * @param blocks          its effective exercises, in order (D-05), one block per item: all
+     *                        the exercises of a module are one block (C-37)
      */
-    public void prepareProtocol(TherapyProtocol protocolToStart, List<Exercise> exercises) {
+    public void prepareProtocol(TherapyProtocol protocolToStart, List<List<Exercise>> blocks) {
         protocol = protocolToStart;
-        protocolExercises = List.copyOf(exercises);
+        protocolBlocks = List.copyOf(blocks);
+        int exercises = protocolBlocks.stream().mapToInt(List::size).sum();
         exerciseNameLabel.setText(String.format(PROTOCOL_TITLE_FORMAT, protocol.getName(),
-                protocolExercises.size()));
+                exercises));
         profileChoice.setValue(protocol.getTargetProfile());
         profileChoice.setDisable(true);
-        nothingToRun.set(protocolExercises.isEmpty());
+        nothingToRun.set(exercises == 0);
         showModeChoice(true);
     }
 
@@ -164,7 +169,7 @@ public class StartSessionController {
         Window mainWindow = dialogStage().getOwner();
         closeDialog();
         if (protocol != null) {
-            ProtocolRun run = sessionService.startProtocol(protocol, protocolExercises,
+            ProtocolRun run = sessionService.startProtocol(protocol, protocolBlocks,
                     modeChoice.getValue().create(cyclesSpinner.getValue()));
             openMonitor(mainWindow, monitor -> monitor.monitor(run));
         } else {

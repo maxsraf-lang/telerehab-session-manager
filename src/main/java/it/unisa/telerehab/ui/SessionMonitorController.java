@@ -131,6 +131,7 @@ public class SessionMonitorController implements SessionListener {
                     // and Skip without a change of state; a new cycle starts with Running.
                     showProtocolProgress();
                     updateButtons();
+                    sessionPlanController.updateButtons(); // Skip module, as Skip (C-37)
                 }));
         ticker.setCycleCount(Animation.INDEFINITE);
         ticker.play();
