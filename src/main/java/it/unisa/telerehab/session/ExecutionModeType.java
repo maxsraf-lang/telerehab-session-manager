@@ -5,7 +5,7 @@ package it.unisa.telerehab.session;
  * <p>
  * Each constant creates its own {@link ExecutionMode} (Strategy), so the dialog shows the list
  * and creates the chosen mode without knowing the mode classes and without a {@code switch}.
- * A new mode is a new constant here plus its class; {@code ADAPTIVE} comes with A-18.
+ * A new mode is a new constant here plus its class, as {@code ADAPTIVE} (A-18).
  * <p>
  * A mode that repeats the sequence ({@link #usesCycles()}, Circuit, D-28) receives the number of
  * cycles chosen in the dialog; the other modes ignore it.
@@ -28,6 +28,13 @@ public enum ExecutionModeType {
         @Override
         public boolean usesCycles() {
             return true;
+        }
+    },
+
+    ADAPTIVE(AdaptiveMode.DISPLAY_NAME) {
+        @Override
+        public ExecutionMode create(int cycles) {
+            return new AdaptiveMode();
         }
     };
 
