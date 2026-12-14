@@ -74,9 +74,11 @@ public class MainApp extends Application {
 
     /**
      * Creates the shared services and registers how to create each controller with them.
-     * A new controller needs one more {@code register} line here.
+     * A new controller needs one more {@code register} line here. Package-private so that
+     * {@code AllViewsLoadTest} (B-32) loads every view with exactly the controllers and services
+     * of the application.
      */
-    private static ViewLoader createViewLoader(Navigator navigator) {
+    static ViewLoader createViewLoader(Navigator navigator) {
         ControllerFactory controllerFactory = new ControllerFactory();
         ViewLoader viewLoader = new ViewLoader(controllerFactory);
         // C-17 (D-13): tells the Protocols tab whether a session is in progress; C-38 (D-43): it is
