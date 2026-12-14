@@ -68,6 +68,8 @@
         <Label fx:id="painValue" styleClass="mono" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
     </GridPane>
 
+    <fx:include fx:id="sessionPlan" source="session-plan-view.fxml"/>
+
     <HBox spacing="8" alignment="CENTER_RIGHT">
         <Button fx:id="pauseButton" text="Pause" onAction="#onPause"/>
         <Button fx:id="resumeButton" text="Resume" onAction="#onResume"/>

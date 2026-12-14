@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<!--
+    Upcoming exercises of a running protocol (Area C), included in the Session Monitor with
+    <fx:include source="session-plan-view.fxml"/>. C-35 (US-22): "+ Add to session" appends an
+    exercise at the end of the remaining sequence. Hidden for a single exercise.
+-->
+<VBox fx:id="planBox" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="it.unisa.telerehab.ui.SessionPlanController"
+      spacing="8" visible="false" managed="false">
+
+    <HBox spacing="8" alignment="CENTER_LEFT">
+        <Label text="Upcoming" styleClass="strong"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <Button fx:id="addButton" text="+ Add to session" onAction="#onAdd"/>
+    </HBox>
+
+    <ListView fx:id="upcomingList" prefHeight="120"/>
+</VBox>

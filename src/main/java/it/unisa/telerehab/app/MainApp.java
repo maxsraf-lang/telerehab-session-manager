@@ -9,6 +9,7 @@ import it.unisa.telerehab.service.ProtocolService;
 import it.unisa.telerehab.service.SessionActivity;
 import it.unisa.telerehab.service.SessionHistory;
 import it.unisa.telerehab.session.SessionService;
+import it.unisa.telerehab.ui.SessionPlanController;
 import it.unisa.telerehab.telemetry.MedsimTelemetryProvider;
 import it.unisa.telerehab.ui.CatalogController;
 import it.unisa.telerehab.ui.ExerciseFormController;
@@ -124,7 +125,8 @@ public class MainApp extends Application {
                 .register(StartSessionController.class,
                         () -> new StartSessionController(sessionService, profileRegistry,
                                 viewLoader))
-                .register(SessionMonitorController.class, SessionMonitorController::new);
+                .register(SessionMonitorController.class, SessionMonitorController::new)
+                .register(SessionPlanController.class, () -> new SessionPlanController(catalog));;
         return viewLoader;
     }
 

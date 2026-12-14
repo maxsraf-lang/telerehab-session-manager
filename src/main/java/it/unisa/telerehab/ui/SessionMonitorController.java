@@ -117,6 +117,7 @@ public class SessionMonitorController implements SessionListener {
         run = Objects.requireNonNull(runToMonitor, RUN_REQUIRED_MESSAGE);
         session = run.getCurrentSession().orElseThrow();
         run.addListener(this);
+        sessionPlanController.follow(run);
         follow(run::tick);
     }
 
@@ -228,6 +229,9 @@ public class SessionMonitorController implements SessionListener {
             session.confirmResume();
         }
     }
+
+    /** Upcoming exercises of a protocol (Area C, C-35), from the included session-plan-view. */
+    @FXML private SessionPlanController sessionPlanController;
 
     /** US-18 (D-26): Skip asks the run again, as the button may be one tick old. */
     @FXML
