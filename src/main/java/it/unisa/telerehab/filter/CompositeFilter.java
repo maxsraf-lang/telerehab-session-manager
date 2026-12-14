@@ -1,4 +1,4 @@
-package it.unisa.telerehab.service;
+package it.unisa.telerehab.filter;
 
 import java.util.ArrayList;
 import java.util.List;

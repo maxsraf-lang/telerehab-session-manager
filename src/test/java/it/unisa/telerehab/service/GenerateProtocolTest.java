@@ -10,6 +10,9 @@ import org.junit.jupiter.api.Test;
 
 import edu.unisa.medsim.ClinicalProfile;
 import edu.unisa.medsim.ClinicalProfileType;
+import it.unisa.telerehab.filter.CompositeFilter;
+import it.unisa.telerehab.filter.DistrictFilter;
+import it.unisa.telerehab.filter.MaxIntensityFilter;
 import it.unisa.telerehab.model.AnatomicalDistrict;
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.model.TherapyProtocol;

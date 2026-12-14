@@ -1,4 +1,4 @@
-package it.unisa.telerehab.service;
+package it.unisa.telerehab.filter;
 
 import it.unisa.telerehab.model.AnatomicalDistrict;
 import it.unisa.telerehab.model.Exercise;

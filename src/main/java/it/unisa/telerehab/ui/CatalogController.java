@@ -9,15 +9,15 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import it.unisa.telerehab.filter.CompositeFilter;
+import it.unisa.telerehab.filter.DistrictFilter;
+import it.unisa.telerehab.filter.ExcludeTagsFilter;
+import it.unisa.telerehab.filter.MaxIntensityFilter;
 import it.unisa.telerehab.model.AnatomicalDistrict;
 import it.unisa.telerehab.model.ClinicalTag;
 import it.unisa.telerehab.model.Exercise;
-import it.unisa.telerehab.service.CompositeFilter;
-import it.unisa.telerehab.service.DistrictFilter;
-import it.unisa.telerehab.service.ExcludeTagsFilter;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ExerciseInUseException;
-import it.unisa.telerehab.service.MaxIntensityFilter;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -44,6 +44,7 @@ import javafx.stage.Stage;
 
 /**
  * Controller of {@code catalog-view.fxml}, the Catalog tab (US-02..US-05, US-37..US-44).
+ * The filters it uses are in the package {@code filter} (B-31).
  * <p>
  * It shows the exercises of the shared {@link ExerciseCatalog} that the active filters let
  * through (district B-19, excluded tags B-20, maximum intensity B-21; D-16: the filters act on
@@ -232,11 +233,6 @@ public class CatalogController {
     }
 
     /**
-     * D-10 (US-05): asks for confirmation, then removes the selected exercise. On Cancel nothing
-     * changes. If protocols use the exercise the catalog refuses (D-02, D-09) and its message,
-     * which lists those protocols, is shown as it is.
-     */
-    /**
      * D-13 (US-14): opens the Start dialog for the selected exercise; the dialog starts the
      * session and opens the Session Monitor.
      */
@@ -248,6 +244,11 @@ public class CatalogController {
         showModal(START_SESSION_WINDOW_TITLE, dialog.root());
     }
 
+    /**
+     * D-10 (US-05): asks for confirmation, then removes the selected exercise. On Cancel nothing
+     * changes. If protocols use the exercise the catalog refuses (D-02, D-09) and its message,
+     * which lists those protocols, is shown as it is.
+     */
     @FXML
     private void onDeleteExercise() {
         Exercise selected = exerciseTable.getSelectionModel().getSelectedItem();

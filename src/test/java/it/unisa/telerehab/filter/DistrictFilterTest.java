@@ -1,4 +1,4 @@
-package it.unisa.telerehab.service;
+package it.unisa.telerehab.filter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
