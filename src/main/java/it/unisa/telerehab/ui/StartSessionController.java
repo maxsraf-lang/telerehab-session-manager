@@ -4,9 +4,9 @@ import edu.unisa.medsim.ClinicalProfile;
 import edu.unisa.medsim.ClinicalProfileRegistry;
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.model.TherapyProtocol;
+import it.unisa.telerehab.session.ExecutionModeType;
 import it.unisa.telerehab.session.ExerciseSession;
 import it.unisa.telerehab.session.ProtocolRun;
-import it.unisa.telerehab.session.SequentialMode;
 import it.unisa.telerehab.session.SessionService;
 import java.util.List;
 import java.util.function.Consumer;
@@ -23,8 +23,10 @@ import javafx.stage.Window;
 /**
  * Start dialog (D-13, D-24): for a single exercise of the catalog (US-14) the clinician chooses
  * the clinical profile of the patient (D-06); for a whole protocol (US-20) the profile is the
- * target profile of the protocol and cannot be changed, and Start is disabled if the protocol is
- * empty. The session then runs in the Session Monitor (D-14).
+ * target profile of the protocol and cannot be changed, Start is disabled if the protocol is
+ * empty, and the clinician chooses the execution mode, Sequential by default (US-32, D-27). The
+ * mode is given to the run at start and cannot change afterwards. The session then runs in the
+ * Session Monitor (D-14).
  * <p>
  * The session is created by the {@link SessionService}, which attaches every listener (history,
  * Protocols tab, ...), so this dialog does not know them (D-11). If another session is still in
@@ -57,6 +59,8 @@ public class StartSessionController {
 
     @FXML private Label exerciseNameLabel;
     @FXML private ChoiceBox<ClinicalProfile> profileChoice;
+    @FXML private Label modeLabel;
+    @FXML private ChoiceBox<ExecutionModeType> modeChoice;
     @FXML private Label errorLabel;
     @FXML private Button startButton;
 
@@ -90,6 +94,11 @@ public class StartSessionController {
         startButton.disableProperty().bind(profileChoice.valueProperty().isNull()
                 .or(nothingToRun));
         errorLabel.setText(EMPTY);
+        // US-32 (D-27): the execution mode is for a protocol only, so it is hidden until
+        // prepareProtocol.
+        modeChoice.getItems().setAll(ExecutionModeType.values());
+        modeChoice.setValue(ExecutionModeType.DEFAULT);
+        showModeChoice(false);
     }
 
     /**
@@ -115,6 +124,14 @@ public class StartSessionController {
         profileChoice.setValue(protocol.getTargetProfile());
         profileChoice.setDisable(true);
         nothingToRun.set(protocolExercises.isEmpty());
+        showModeChoice(true);
+    }
+
+    private void showModeChoice(boolean shown) {
+        modeLabel.setVisible(shown);
+        modeLabel.setManaged(shown);
+        modeChoice.setVisible(shown);
+        modeChoice.setManaged(shown);
     }
 
     @FXML
@@ -127,7 +144,7 @@ public class StartSessionController {
         closeDialog();
         if (protocol != null) {
             ProtocolRun run = sessionService.startProtocol(protocol, protocolExercises,
-                    new SequentialMode());
+                    modeChoice.getValue().create());
             openMonitor(mainWindow, monitor -> monitor.monitor(run));
         } else {
             ExerciseSession session = sessionService.start(exercise, profileChoice.getValue());

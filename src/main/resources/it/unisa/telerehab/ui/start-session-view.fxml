@@ -10,7 +10,8 @@
 <!--
     Start dialog (D-13, D-24) of a single exercise (US-14) or of a whole protocol (US-20): the
     clinician chooses the clinical profile of the patient (D-06); for a protocol it is the target
-    profile, locked. Styles come from telerehab.css (A-17, D-35).
+    profile, locked, and the clinician chooses the execution mode (US-32, D-27). Styles come
+    from telerehab.css (A-17, D-35).
 -->
 <VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="it.unisa.telerehab.ui.StartSessionController"
@@ -24,6 +25,9 @@
 
     <Label text="Clinical profile of the patient"/>
     <ChoiceBox fx:id="profileChoice" maxWidth="Infinity"/>
+
+    <Label fx:id="modeLabel" text="Execution mode"/>
+    <ChoiceBox fx:id="modeChoice" maxWidth="Infinity"/>
 
     <Label fx:id="errorLabel" styleClass="error" wrapText="true"/>
 
