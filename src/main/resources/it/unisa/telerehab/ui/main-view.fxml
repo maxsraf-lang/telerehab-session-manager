@@ -4,7 +4,8 @@
 <?import javafx.scene.control.TabPane?>
 
 <!--
-    Main window (D-01): one tab per area of the application.
+    Main window (D-01): one tab per area of the application. The first tab is the Home screen
+    (US-60, B-24), so it is the one shown at start-up; the tab texts are those of the Screen enum.
     Each tab includes its own view, so a colleague who works on a tab edits only that view's
     FXML file and never this one. Included views get their controllers from the same
     controller factory as this file (D-02), so they all share the same services.
@@ -12,6 +13,9 @@
 <TabPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
          tabClosingPolicy="UNAVAILABLE">
     <tabs>
+        <Tab text="Home">
+            <fx:include source="home-view.fxml"/>
+        </Tab>
         <Tab text="Catalog">
             <fx:include source="catalog-view.fxml"/>
         </Tab>

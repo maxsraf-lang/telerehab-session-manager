@@ -12,14 +12,19 @@ import it.unisa.telerehab.session.SessionService;
 import it.unisa.telerehab.telemetry.MedsimTelemetryProvider;
 import it.unisa.telerehab.ui.CatalogController;
 import it.unisa.telerehab.ui.ExerciseFormController;
+import it.unisa.telerehab.ui.HomeController;
+import it.unisa.telerehab.ui.Navigator;
 import it.unisa.telerehab.ui.ProtocolFormController;
 import it.unisa.telerehab.ui.ProtocolsController;
+import it.unisa.telerehab.ui.Screen;
 import it.unisa.telerehab.ui.SessionMonitorController;
 import it.unisa.telerehab.ui.StartSessionController;
 import it.unisa.telerehab.ui.ViewLoader;
 import javafx.application.Application;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.stage.Stage;
 public class MainApp extends Application {
 
@@ -31,21 +36,38 @@ public class MainApp extends Application {
     static final long TELEMETRY_SEED = 42L;
     /** Name recorded if a session ends without a current exercise (not reachable). */
     static final String UNKNOWN_SESSION_NAME = "(unknown exercise)";
+    /** Shown if a screen has no tab in main-view.fxml (a mistake in the FXML, not reachable). */
+    static final String NO_TAB_MESSAGE = "No tab in main-view.fxml for the screen ";
 
     @Override
     public void start(Stage stage) {
-        ViewLoader viewLoader = createViewLoader();
+        // US-60 (B-24): the controllers get the navigator now, the tabs exist only after loading.
+        Navigator navigator = new Navigator();
+        ViewLoader viewLoader = createViewLoader(navigator);
         Parent root = viewLoader.load(MAIN_VIEW).root();
+        TabPane tabs = (TabPane) root;
+        navigator.attach(screen -> selectTab(tabs, screen));
         stage.setTitle(WINDOW_TITLE);
         stage.setScene(new Scene(root, WINDOW_WIDTH, WINDOW_HEIGHT));
         stage.show();
+    }
+
+    /** Selects the tab of a screen; the Home tab is the first one, so it is shown at start-up. */
+    private static void selectTab(TabPane tabs, Screen screen) {
+        for (Tab tab : tabs.getTabs()) {
+            if (screen.getTabText().equals(tab.getText())) {
+                tabs.getSelectionModel().select(tab);
+                return;
+            }
+        }
+        throw new IllegalStateException(NO_TAB_MESSAGE + screen);
     }
 
     /**
      * Creates the shared services and registers how to create each controller with them.
      * A new controller needs one more {@code register} line here.
      */
-    private static ViewLoader createViewLoader() {
+    private static ViewLoader createViewLoader(Navigator navigator) {
         ControllerFactory controllerFactory = new ControllerFactory();
         ViewLoader viewLoader = new ViewLoader(controllerFactory);
         // C-17 (D-13): tells the Protocols tab whether a session is in progress; C-38 (D-43): it is
@@ -77,6 +99,7 @@ public class MainApp extends Application {
 
         // One line per controller: which shared services it receives (D-21).
         controllerFactory
+                .register(HomeController.class, () -> new HomeController(navigator))
                 .register(CatalogController.class,
                         () -> new CatalogController(catalog, viewLoader))
                 .register(ExerciseFormController.class,
