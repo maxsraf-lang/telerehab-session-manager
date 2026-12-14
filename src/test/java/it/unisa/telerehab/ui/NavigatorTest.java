@@ -1,14 +1,14 @@
 package it.unisa.telerehab.ui;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 
-/** Tests of {@link Navigator} (B-24, US-60), without JavaFX. */
+/** Tests of {@link Navigator} (B-24, B-27, US-60), without JavaFX. */
 class NavigatorTest {
 
     @Test
@@ -49,5 +49,50 @@ class NavigatorTest {
         assertEquals("Home", Screen.HOME.getTabText());
         assertEquals("Catalog", Screen.CATALOG.getTabText());
         assertEquals("Protocols", Screen.PROTOCOLS.getTabText());
+    }
+
+    @Test
+    void ofTabTextFindsTheScreen() {
+        assertEquals(Screen.HOME, Screen.ofTabText("Home"));
+        assertEquals(Screen.PROTOCOLS, Screen.ofTabText("Protocols"));
+        assertNull(Screen.ofTabText("Unknown"));
+    }
+
+    @Test
+    void shownTellsOnlyTheListenersOfThatScreen() {
+        List<String> calls = new ArrayList<>();
+        Navigator navigator = new Navigator();
+        navigator.addShowListener(Screen.HOME, () -> calls.add("home"));
+        navigator.addShowListener(Screen.CATALOG, () -> calls.add("catalog"));
+        navigator.shown(Screen.HOME);
+        navigator.shown(Screen.PROTOCOLS);
+        navigator.shown(Screen.HOME);
+        assertEquals(List.of("home", "home"), calls);
+    }
+
+    @Test
+    void shownWithoutListenersDoesNothing() {
+        new Navigator().shown(Screen.CATALOG);
+    }
+
+    @Test
+    void nullShowListenerIsRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> new Navigator().addShowListener(Screen.HOME, null));
+        assertEquals(Navigator.LISTENER_REQUIRED_MESSAGE, e.getMessage());
+    }
+
+    @Test
+    void nullScreenOfAShowListenerIsRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> new Navigator().addShowListener(null, () -> { }));
+        assertEquals(Navigator.SCREEN_REQUIRED_MESSAGE, e.getMessage());
+    }
+
+    @Test
+    void nullShownScreenIsRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> new Navigator().shown(null));
+        assertEquals(Navigator.SCREEN_REQUIRED_MESSAGE, e.getMessage());
     }
 }

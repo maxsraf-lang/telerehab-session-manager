@@ -3,6 +3,7 @@ package it.unisa.telerehab.app;
 import java.time.Clock;
 
 import edu.unisa.medsim.ClinicalProfileRegistry;
+import it.unisa.telerehab.service.DashboardService;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
 import it.unisa.telerehab.service.SessionActivity;
@@ -47,6 +48,13 @@ public class MainApp extends Application {
         Parent root = viewLoader.load(MAIN_VIEW).root();
         TabPane tabs = (TabPane) root;
         navigator.attach(screen -> selectTab(tabs, screen));
+        // B-27: tells the navigator which screen is visible, also when the user clicks a tab.
+        tabs.getSelectionModel().selectedItemProperty().addListener((obs, oldTab, newTab) -> {
+            Screen screen = (newTab == null) ? null : Screen.ofTabText(newTab.getText());
+            if (screen != null) {
+                navigator.shown(screen);
+            }
+        });
         stage.setTitle(WINDOW_TITLE);
         stage.setScene(new Scene(root, WINDOW_WIDTH, WINDOW_HEIGHT));
         stage.show();
@@ -91,6 +99,9 @@ public class MainApp extends Application {
                         .orElse(UNKNOWN_SESSION_NAME),
                 Clock.systemDefaultZone());
         sessionService.addListener(sessionHistory);
+        // B-26..B-29 (US-45, US-46): the figures of the Home dashboard.
+        DashboardService dashboardService =
+                new DashboardService(catalog, protocolService, sessionHistory);
 
         // A-14 (US-24, US-25, D-12): every session gets its own SafetyMonitor, which reads the
         // current exercise and asks that session for the safety pause.
@@ -99,7 +110,8 @@ public class MainApp extends Application {
 
         // One line per controller: which shared services it receives (D-21).
         controllerFactory
-                .register(HomeController.class, () -> new HomeController(navigator))
+                .register(HomeController.class,
+                        () -> new HomeController(navigator, dashboardService))
                 .register(CatalogController.class,
                         () -> new CatalogController(catalog, viewLoader))
                 .register(ExerciseFormController.class,

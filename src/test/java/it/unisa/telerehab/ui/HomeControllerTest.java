@@ -1,25 +1,33 @@
 package it.unisa.telerehab.ui;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import it.unisa.telerehab.service.DashboardService;
+import it.unisa.telerehab.service.ExerciseCatalog;
+import it.unisa.telerehab.service.ProtocolService;
+import it.unisa.telerehab.service.SessionHistory;
+
 /**
- * Tests of the home screen (B-24, US-60): each entry shows the right screen, and the main window
- * opens on the Home tab with home-view.fxml in place of hello-view.fxml.
+ * Tests of the home screen (B-24, B-27, US-60, US-45): each entry shows the right screen, the
+ * main window opens on the Home tab with home-view.fxml in place of hello-view.fxml, and the
+ * view has the "Most prescribed exercises" panel.
  */
 class HomeControllerTest {
 
     private final List<Screen> shown = new ArrayList<>();
+    private Navigator navigator;
+    private DashboardService dashboard;
     private HomeController home;
 
     private static String read(String fileName) throws IOException {
@@ -32,9 +40,12 @@ class HomeControllerTest {
 
     @BeforeEach
     void setUp() {
-        Navigator navigator = new Navigator();
+        navigator = new Navigator();
         navigator.attach(shown::add);
-        home = new HomeController(navigator);
+        ProtocolService protocols = new ProtocolService();
+        dashboard = new DashboardService(new ExerciseCatalog(protocols), protocols,
+                new SessionHistory(() -> "Session", Clock.systemDefaultZone()));
+        home = new HomeController(navigator, dashboard);
     }
 
     @Test
@@ -58,8 +69,28 @@ class HomeControllerTest {
     @Test
     void nullNavigatorIsRejected() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> new HomeController(null));
+                () -> new HomeController(null, dashboard));
         assertEquals(HomeController.NAVIGATOR_REQUIRED_MESSAGE, e.getMessage());
+    }
+
+    @Test
+    void nullDashboardIsRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> new HomeController(navigator, null));
+        assertEquals(HomeController.DASHBOARD_REQUIRED_MESSAGE, e.getMessage());
+    }
+
+    @Test
+    void prescriptionsTextUsesSingularAndPlural() {
+        assertEquals("1 prescription", HomeController.prescriptionsText(1));
+        assertEquals("3 prescriptions", HomeController.prescriptionsText(3));
+    }
+
+    @Test
+    void homeViewHasTheMostPrescribedPanel() throws IOException {
+        String homeView = read("home-view.fxml");
+        assertTrue(homeView.contains("Most prescribed exercises"));
+        assertTrue(homeView.contains("fx:id=\"mostPrescribedBox\""));
     }
 
     @Test

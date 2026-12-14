@@ -21,4 +21,17 @@ public enum Screen {
     public String getTabText() {
         return tabText;
     }
+
+    /**
+     * @param tabText the text of a tab of the main window
+     * @return the screen of that tab, or null if no screen has that text
+     */
+    public static Screen ofTabText(String tabText) {
+        for (Screen screen : values()) {
+            if (screen.tabText.equals(tabText)) {
+                return screen;
+            }
+        }
+        return null;
+    }
 }

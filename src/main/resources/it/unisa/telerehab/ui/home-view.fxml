@@ -9,8 +9,8 @@
 <!--
     Home screen (US-60, B-24, D-38), the first tab of the main window, shown at start-up in place
     of the Pre-Game hello-view. One card per entry: Catalog, Protocols, Start a session.
-    The dashboard panels (B-27 most prescribed exercises, B-29 recently completed protocols)
-    will go under the cards.
+    Under the cards the dashboard (D-38): B-27 most prescribed exercises; B-29 recently
+    completed protocols will go next to it. The rows are added by HomeController.
 -->
 <VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="it.unisa.telerehab.ui.HomeController"
@@ -41,6 +41,13 @@
                    styleClass="muted" wrapText="true"/>
             <Button text="Start a session" styleClass="button-primary" maxWidth="Infinity"
                     onAction="#onStartSession"/>
+        </VBox>
+    </HBox>
+
+    <HBox spacing="12">
+        <VBox spacing="8" styleClass="card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+            <Label text="Most prescribed exercises" styleClass="subsection-title"/>
+            <VBox fx:id="mostPrescribedBox" spacing="6"/>
         </VBox>
     </HBox>
 </VBox>
