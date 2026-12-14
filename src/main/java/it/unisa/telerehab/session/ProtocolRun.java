@@ -1,8 +1,10 @@
 package it.unisa.telerehab.session;
 
 import edu.unisa.medsim.ClinicalProfile;
+import edu.unisa.medsim.TelemetrySample;
 import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.telemetry.TelemetryProvider;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,12 +14,15 @@ import java.util.function.Function;
  * Execution of a whole protocol (US-20, D-40): the exercises run one after another, one
  * {@link ExerciseSession} each, in the order and in the {@link ExecutionMode} chosen at start.
  * <p>
- * <b>D-22: compilable stub, pushed on day 1</b> so that the other areas can write their code
- * against it: Adaptive mode (A-18..A-21), the session buttons of the Protocols tab (C-35..C-40).
- * The queries give neutral answers (nothing current, nothing upcoming, every action not allowed)
- * and the actions are not implemented yet; each method names the task that implements it.
+ * Like {@link ExerciseSession}, the run has no timer: the Session Monitor calls {@link #tick()}
+ * every {@link ExerciseSession#TICK_SECONDS}. When an exercise is Completed the run asks its mode
+ * for the rest and for the next exercise (Strategy), then starts a new session. All the sessions
+ * share one {@link TelemetryProvider}, created at start with the target profile of the protocol,
+ * so the simulator is not reset between exercises (D-10).
  * <p>
- * Changes during a session act on the sequence of this run, never on the protocol (D-43).
+ * The run ends after the last exercise of the last cycle, or when the clinician stops the
+ * current exercise (US-19). Changes during a session act on the sequence of this run, never on
+ * the protocol (D-43).
  */
 public final class ProtocolRun {
 
@@ -28,12 +33,28 @@ public final class ProtocolRun {
     static final String MODE_REQUIRED_MESSAGE = "The execution mode is required.";
     static final String PROVIDER_FACTORY_REQUIRED_MESSAGE =
             "A telemetry provider factory is required.";
+    static final String LISTENER_REQUIRED_MESSAGE = "A session listener is required.";
+    static final String ALREADY_STARTED_MESSAGE = "The protocol run has already started.";
+    static final String NOT_STARTED_MESSAGE = "The protocol run has not started yet.";
     static final String NOT_IMPLEMENTED_MESSAGE = "Not implemented yet: ";
 
-    private final List<Exercise> exercises;
+    private final List<Exercise> sequence;
     private final ClinicalProfile profile;
     private final ExecutionMode mode;
     private final Function<ClinicalProfile, TelemetryProvider> providerFactory;
+    private final List<SessionListener> listeners = new ArrayList<>();
+
+    private TelemetryProvider provider;
+    private ExerciseSession currentSession;
+    /** Position in {@link #sequence} of the current exercise; -1 before start. */
+    private int position = -1;
+    private int currentCycle = 1;
+    private double peakHeartRateBpm;
+    private double peakFatigueIndex;
+    private int restSecondsLeft;
+    /** The exercise that starts when the rest is over. */
+    private Exercise afterRest;
+    private boolean ended;
 
     /**
      * @param exercises       the effective exercises of the protocol, in order; not empty
@@ -51,7 +72,7 @@ public final class ProtocolRun {
         if (exercises.isEmpty()) {
             throw new IllegalArgumentException(NO_EXERCISES_MESSAGE);
         }
-        this.exercises = List.copyOf(exercises);
+        this.sequence = new ArrayList<>(List.copyOf(exercises));
         this.profile = Objects.requireNonNull(profile, PROFILE_REQUIRED_MESSAGE);
         this.mode = Objects.requireNonNull(mode, MODE_REQUIRED_MESSAGE);
         this.providerFactory = Objects.requireNonNull(providerFactory,
@@ -63,47 +84,106 @@ public final class ProtocolRun {
         return mode;
     }
 
-    /** Registers a listener that follows every exercise of the run (D-23). */
+    /**
+     * Registers a listener that follows every exercise of the run: it is attached to the session
+     * of each exercise before that session starts, so it also receives Running.
+     *
+     * @param listener the observer, not null
+     * @throws NullPointerException if {@code listener} is null
+     */
     public void addListener(SessionListener listener) {
-        throw notImplemented("addListener (D-23)");
+        listeners.add(Objects.requireNonNull(listener, LISTENER_REQUIRED_MESSAGE));
     }
 
-    /** Starts the first exercise (D-23). */
+    /**
+     * Creates the telemetry provider with the target profile and starts the first exercise.
+     *
+     * @throws IllegalStateException if the run has already started
+     */
     public void start() {
-        throw notImplemented("start (D-23)");
+        if (position >= 0) {
+            throw new IllegalStateException(ALREADY_STARTED_MESSAGE);
+        }
+        provider = providerFactory.apply(profile);
+        position = 0;
+        startExercise(sequence.get(0));
     }
 
-    /** Moves the run on by one tick: the current exercise, a rest, or the next exercise (D-23). */
+    /**
+     * One step of {@link ExerciseSession#TICK_SECONDS}: during a rest the countdown moves and the
+     * next exercise starts at 0; otherwise the current session ticks, and when it is Completed
+     * the run moves on. After the end the tick is ignored.
+     *
+     * @throws IllegalStateException if the run has not started
+     */
     public void tick() {
-        throw notImplemented("tick (D-23)");
+        if (position < 0) {
+            throw new IllegalStateException(NOT_STARTED_MESSAGE);
+        }
+        if (isFinished()) {
+            return;
+        }
+        if (restSecondsLeft > 0) {
+            restSecondsLeft -= ExerciseSession.TICK_SECONDS;
+            if (restSecondsLeft <= 0) {
+                startExercise(afterRest);
+            }
+            return;
+        }
+        currentSession.tick();
+        if (currentSession.getState() == SessionStateType.COMPLETED) {
+            moveOn();
+        }
     }
 
     /** @return the session of the current exercise, empty before start (D-23) */
     public Optional<ExerciseSession> getCurrentSession() {
-        return Optional.empty();
-    }
-
-    /** @return the exercise being executed, empty before start and after the end (D-23) */
-    public Optional<Exercise> getCurrentExercise() {
-        return Optional.empty();
+        return Optional.ofNullable(currentSession);
     }
 
     /**
-     * @return the exercise after the current one, empty on the last one: the monitor shows "-"
-     *         (US-21, D-25)
+     * @return the exercise being executed, as prepared by the mode; during a rest the one just
+     *         finished; empty before start and after the end
+     */
+    public Optional<Exercise> getCurrentExercise() {
+        if (currentSession == null || isFinished()) {
+            return Optional.empty();
+        }
+        return Optional.of(currentSession.getCurrentExercise());
+    }
+
+    /**
+     * @return the exercise after the current one, also across cycles; empty on the last one: the
+     *         monitor shows "-" (US-21)
      */
     public Optional<Exercise> getNextExercise() {
+        if (position < 0 || isFinished()) {
+            return Optional.empty();
+        }
+        if (restSecondsLeft > 0) {
+            return Optional.of(afterRest);
+        }
+        if (position + 1 < sequence.size()) {
+            return Optional.of(sequence.get(position + 1));
+        }
+        if (currentCycle < getTotalCycles()) {
+            return Optional.of(sequence.get(0));
+        }
         return Optional.empty();
     }
 
-    /** @return the exercises not started yet, in order, the current one excluded (D-23) */
+    /** @return the exercises of this cycle not started yet, in order, the current one excluded */
     public List<Exercise> getUpcomingExercises() {
-        return List.of();
+        if (isFinished()) {
+            return List.of();
+        }
+        return List.copyOf(sequence.subList(firstNotStarted(), sequence.size()));
     }
 
-    /** @return true when the last exercise of the last cycle has ended or was stopped (D-23) */
+    /** @return true when the last exercise of the last cycle has ended or was stopped */
     public boolean isFinished() {
-        return false;
+        return ended || (currentSession != null
+                && currentSession.getState() == SessionStateType.STOPPED);
     }
 
     /**
@@ -138,19 +218,62 @@ public final class ProtocolRun {
         throw notImplemented("removeUpcoming (D-30)");
     }
 
-    /** @return the cycle being executed, from 1 to {@link #getTotalCycles()} (US-36, D-29) */
+    /** @return the cycle being executed, from 1 to {@link #getTotalCycles()} (US-36) */
     public int getCurrentCycle() {
-        return 1;
+        return currentCycle;
     }
 
-    /** @return how many cycles the run executes: 1, or N in Circuit mode (US-35, D-28) */
+    /** @return how many cycles the run executes: 1, or N in Circuit mode (US-35) */
     public int getTotalCycles() {
         return mode.getCycles();
     }
 
     /** @return the seconds left of the current rest, 0 when not resting (Adaptive mode, A-19) */
     public int getRestSecondsLeft() {
-        return 0;
+        return restSecondsLeft;
+    }
+
+    /** During a rest the exercise at {@link #position} has not started yet. */
+    private int firstNotStarted() {
+        return restSecondsLeft > 0 ? position : position + 1;
+    }
+
+    /** A new session for the exercise, on the shared provider, with every listener attached. */
+    private void startExercise(Exercise exercise) {
+        peakHeartRateBpm = 0;
+        peakFatigueIndex = 0;
+        currentSession = new ExerciseSession(chosenProfile -> provider);
+        listeners.forEach(currentSession::addListener);
+        currentSession.addListener(new SessionListener() {
+            @Override
+            public void onSample(TelemetrySample sample) {
+                peakHeartRateBpm = Math.max(peakHeartRateBpm, sample.getHeartRateBpm());
+                peakFatigueIndex = Math.max(peakFatigueIndex, sample.getFatigueIndex());
+            }
+        });
+        currentSession.start(exercise, profile);
+    }
+
+    /** After a Completed exercise: the end, or the rest and the next exercise from the mode. */
+    private void moveOn() {
+        if (position + 1 < sequence.size()) {
+            position++;
+        } else if (currentCycle < getTotalCycles()) {
+            currentCycle++;
+            position = 0;
+        } else {
+            ended = true;
+            return;
+        }
+        ExerciseResult previous = new ExerciseResult(currentSession.getCurrentExercise(),
+                peakHeartRateBpm, peakFatigueIndex);
+        Exercise next = mode.prepareNext(sequence.get(position), previous);
+        restSecondsLeft = mode.getRestSecondsAfter(previous);
+        if (restSecondsLeft > 0) {
+            afterRest = next;
+        } else {
+            startExercise(next);
+        }
     }
 
     private static UnsupportedOperationException notImplemented(String what) {
