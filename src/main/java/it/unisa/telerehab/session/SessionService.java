@@ -2,6 +2,7 @@ package it.unisa.telerehab.session;
 
 import edu.unisa.medsim.ClinicalProfile;
 import it.unisa.telerehab.model.Exercise;
+import it.unisa.telerehab.model.TherapyProtocol;
 import it.unisa.telerehab.telemetry.TelemetryProvider;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +27,10 @@ import java.util.function.Function;
  * So the Start dialog and the Protocols tab receive this service, never each other (Observer
  * without coupling), and a new kind of listener needs no change here (Open/Closed).
  * <p>
+ * A whole protocol starts with {@link #startProtocol} (US-20, D-24): the service creates a
+ * {@link ProtocolRun} and gives it the same listeners, so the history, the Protocols tab and the
+ * {@code SafetyMonitor} follow a protocol as they follow a single exercise.
+ * <p>
  * Only one session at a time: a new one can start when there is none or the last one is finished.
  */
 public final class SessionService {
@@ -35,6 +40,7 @@ public final class SessionService {
     static final String LISTENER_REQUIRED_MESSAGE = "A session listener is required.";
     static final String LISTENER_FACTORY_REQUIRED_MESSAGE =
             "A per-session listener factory is required.";
+    static final String PROTOCOL_REQUIRED_MESSAGE = "The protocol to start is required.";
     static final String SESSION_IN_PROGRESS_MESSAGE =
             "A session is already in progress; stop it before starting a new one. It is ";
 
@@ -43,6 +49,10 @@ public final class SessionService {
     private final List<Function<ExerciseSession, SessionListener>> perSessionListeners =
             new ArrayList<>();
     private ExerciseSession currentSession;
+    /** The protocol being executed, or null when the last start was a single exercise. */
+    private ProtocolRun currentRun;
+    /** Exercise or protocol name of the last start, for the session history (C-18). */
+    private String currentName;
 
     /**
      * @param providerFactory builds the telemetry provider for the chosen profile; given to every
@@ -91,8 +101,7 @@ public final class SessionService {
      */
     public ExerciseSession start(Exercise resolvedExercise, ClinicalProfile profile) {
         if (isSessionInProgress()) {
-            throw new IllegalStateException(
-                    SESSION_IN_PROGRESS_MESSAGE + currentSession.getState());
+            throw new IllegalStateException(SESSION_IN_PROGRESS_MESSAGE + getState());
         }
         Objects.requireNonNull(resolvedExercise, ExerciseSession.EXERCISE_REQUIRED_MESSAGE);
         Objects.requireNonNull(profile, ExerciseSession.PROFILE_REQUIRED_MESSAGE);
@@ -100,19 +109,70 @@ public final class SessionService {
         permanentListeners.forEach(session::addListener);
         perSessionListeners.forEach(factory -> session.addListener(factory.apply(session)));
         currentSession = session;
+        currentRun = null;
+        currentName = resolvedExercise.getName();
         session.start(resolvedExercise, profile);
         return session;
     }
 
-    /** @return the last session started, if any (it may be finished) */
+    /**
+     * Creates a run of a whole protocol with the target profile of the protocol, attaches every
+     * listener and starts the first exercise (US-20, D-24).
+     *
+     * @param protocol  the protocol to execute: its name and target profile, not null
+     * @param exercises the effective exercises of the protocol in order (D-05), not empty
+     * @param mode      the execution mode chosen in the Start dialog (US-32), not null
+     * @return the started run, which the Session Monitor drives with {@code tick()}
+     * @throws NullPointerException     if an argument is null; no run is created
+     * @throws IllegalArgumentException if {@code exercises} is empty (empty protocol)
+     * @throws IllegalStateException    if another session is in progress; it is not touched
+     */
+    public ProtocolRun startProtocol(TherapyProtocol protocol, List<Exercise> exercises,
+            ExecutionMode mode) {
+        if (isSessionInProgress()) {
+            throw new IllegalStateException(SESSION_IN_PROGRESS_MESSAGE + getState());
+        }
+        Objects.requireNonNull(protocol, PROTOCOL_REQUIRED_MESSAGE);
+        ProtocolRun run = new ProtocolRun(exercises, protocol.getTargetProfile(), mode,
+                providerFactory);
+        permanentListeners.forEach(run::addListener);
+        perSessionListeners.forEach(run::addPerSessionListener);
+        currentRun = run;
+        currentSession = null;
+        currentName = protocol.getName();
+        run.start();
+        return run;
+    }
+
+    /**
+     * @return the last session started, if any (it may be finished); for a protocol, the session
+     *         of its current exercise
+     */
     public Optional<ExerciseSession> getCurrentSession() {
+        if (currentRun != null) {
+            return currentRun.getCurrentSession();
+        }
         return Optional.ofNullable(currentSession);
     }
 
-    /** @return {@code true} if a session has been started and has not finished yet */
+    /** @return the name of the exercise or of the protocol started last, if any */
+    public Optional<String> getCurrentSessionName() {
+        return Optional.ofNullable(currentName);
+    }
+
+    /**
+     * @return {@code true} if a session has been started and has not finished yet; a protocol is
+     *         in progress until its run ends, also during a rest between exercises
+     */
     public boolean isSessionInProgress() {
-        return currentSession != null
-                && currentSession.getState() != SessionStateType.COMPLETED
-                && currentSession.getState() != SessionStateType.STOPPED;
+        if (currentRun != null) {
+            return !currentRun.isFinished();
+        }
+        return currentSession != null && !getState().isFinished();
+    }
+
+    /** @return the state of the current session, for the message of a refused start */
+    private SessionStateType getState() {
+        return getCurrentSession().map(ExerciseSession::getState).orElse(SessionStateType.IDLE);
     }
 }

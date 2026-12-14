@@ -74,9 +74,11 @@ public class MainApp extends Application {
 
     /**
      * Creates the shared services and registers how to create each controller with them.
-     * A new controller needs one more {@code register} line here.
+     * A new controller needs one more {@code register} line here. Package-private so that
+     * {@code AllViewsLoadTest} (B-32) loads every view with exactly the controllers and services
+     * of the application.
      */
-    private static ViewLoader createViewLoader(Navigator navigator) {
+    static ViewLoader createViewLoader(Navigator navigator) {
         ControllerFactory controllerFactory = new ControllerFactory();
         ViewLoader viewLoader = new ViewLoader(controllerFactory);
         // C-17 (D-13): tells the Protocols tab whether a session is in progress; C-38 (D-43): it is
@@ -93,11 +95,10 @@ public class MainApp extends Application {
         SessionService sessionService = new SessionService(
                 profile -> new MedsimTelemetryProvider(profile, TELEMETRY_SEED));
         sessionService.addListener(sessionActivity);
-        // C-18 (US-19, D-17): records every finished session, Completed or Stopped.
+        // C-18 (US-19, D-17): records every finished session, Completed or Stopped, with the name
+        // of the exercise or of the protocol (D-24: a protocol is recorded once, at its end).
         SessionHistory sessionHistory = new SessionHistory(
-                () -> sessionService.getCurrentSession()
-                        .map(session -> session.getCurrentExercise().getName())
-                        .orElse(UNKNOWN_SESSION_NAME),
+                () -> sessionService.getCurrentSessionName().orElse(UNKNOWN_SESSION_NAME),
                 Clock.systemDefaultZone());
         sessionService.addListener(sessionHistory);
         // B-26..B-29 (US-45, US-46): the figures of the Home dashboard.

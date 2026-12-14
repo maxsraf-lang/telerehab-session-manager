@@ -20,5 +20,10 @@ jobs:
           java-version: '17'
           cache: maven
 
+      # B-32: AllViewsLoadTest starts JavaFX to load every FXML view. The runner has no screen,
+      # so the tests run on a virtual display (Xvfb).
+      - name: Install a virtual display for the JavaFX tests
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+
       - name: Build and run all tests
-        run: mvn -B clean test
+        run: xvfb-run -a mvn -B clean test

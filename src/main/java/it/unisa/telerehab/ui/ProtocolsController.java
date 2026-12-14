@@ -17,6 +17,7 @@ import it.unisa.telerehab.command.ExerciseNames;
 import it.unisa.telerehab.command.GroupCommand;
 import it.unisa.telerehab.command.ItemNames;
 import it.unisa.telerehab.command.MoveDownCommand;
+import it.unisa.telerehab.command.MoveItemCommand;
 import it.unisa.telerehab.command.MoveUpCommand;
 import it.unisa.telerehab.command.ProtocolCommand;
 import it.unisa.telerehab.command.RemoveItemCommand;
@@ -31,6 +32,7 @@ import it.unisa.telerehab.model.TherapyProtocol;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
 import it.unisa.telerehab.service.SessionActivity;
+import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
@@ -48,6 +50,11 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -71,12 +78,17 @@ import javafx.stage.Stage;
  * (arrows), C-20 (layout), C-21 (+ Add from catalog), C-22 (Last change), C-24 (total time),
  * C-27 (Edit: values changed only in this protocol), C-17 (Undo and Redo disabled during a
  * session). In Sprint 3: C-38 (no change during a session, D-43) and C-31 (Therapy Modules:
- * multiple selection, Group, a module shown as one expandable row with Ungroup and Duplicate).
+ * multiple selection, Group, a module shown as one expandable row with Ungroup and Duplicate),
+ * B-30 (US-55: drag-and-drop of a row to another position, through {@link MoveItemCommand}).
+ * D-24 (US-20, Christian): Start opens the Start dialog for the selected protocol; it is disabled
+ * for an empty protocol and during a session.
  */
 public class ProtocolsController {
 
     static final String PROTOCOL_FORM_VIEW = "protocol-form-view.fxml";
     static final String NEW_PROTOCOL_WINDOW_TITLE = "New protocol";
+    static final String START_SESSION_VIEW = "start-session-view.fxml";
+    static final String START_SESSION_WINDOW_TITLE = "Start protocol";
     static final String PROTOCOL_SERVICE_REQUIRED_MESSAGE = "Protocol service is required.";
     static final String CATALOG_REQUIRED_MESSAGE = "Exercise catalog is required.";
     static final String VIEW_LOADER_REQUIRED_MESSAGE = "View loader is required.";
@@ -101,6 +113,9 @@ public class ProtocolsController {
 
     static final String MOVE_UP_TEXT = "▲";
     static final String MOVE_DOWN_TEXT = "▼";
+    /** B-30: opacity of the row under the mouse while an item is dragged over it. */
+    static final double DROP_TARGET_OPACITY = 0.5;
+    static final double NORMAL_OPACITY = 1.0;
     static final String REMOVE_TEXT = "Remove";
     static final String EDIT_TEXT = "Edit";
 
@@ -160,6 +175,7 @@ public class ProtocolsController {
     @FXML private Button undoButton;
     @FXML private Button redoButton;
     @FXML private Button addButton;
+    @FXML private Button startButton;
     @FXML private ListView<ProtocolItem> itemList;
     @FXML private Label lastChangeLabel;
     @FXML private Button deleteButton;
@@ -227,6 +243,29 @@ public class ProtocolsController {
         refreshProtocols();
         form.controller().getCreatedProtocol()
                 .ifPresent(created -> protocolList.getSelectionModel().select(created));
+    }
+
+    /**
+     * D-24 (US-20): opens the Start dialog with the effective exercises of the selected protocol,
+     * in order, so the run executes the values changed in this protocol (D-05).
+     */
+    @FXML
+    private void onStartProtocol() {
+        TherapyProtocol protocol = selectedProtocol();
+        if (protocol == null) {
+            return; // not reachable: the button is disabled in this case
+        }
+        List<Exercise> exercises = protocol.getItems().stream()
+                .flatMap(item -> item.getEffectiveExercises(catalog::findById).stream())
+                .toList();
+        ViewLoader.LoadedView<StartSessionController> start = viewLoader.load(START_SESSION_VIEW);
+        start.controller().prepareProtocol(protocol, exercises);
+        Stage dialog = new Stage();
+        dialog.setTitle(START_SESSION_WINDOW_TITLE);
+        dialog.initOwner(protocolList.getScene().getWindow());
+        dialog.initModality(Modality.WINDOW_MODAL);
+        dialog.setScene(new Scene(start.root()));
+        dialog.showAndWait();
     }
 
     /** C-21 (US-10): the chosen catalog exercise is appended through {@link AddExerciseCommand}. */
@@ -427,6 +466,7 @@ public class ProtocolsController {
         boolean none = protocol == null;
         deleteButton.setDisable(none);
         addButton.setDisable(none);
+        startButton.setDisable(none);
         if (none) {
             titleLabel.setText(NO_SELECTION_TITLE);
             subtitleLabel.setText(EMPTY);
@@ -454,6 +494,8 @@ public class ProtocolsController {
         // button is disabled; the rule is asked to the history, not repeated here.
         boolean locked = !history.canEdit();
         addButton.setDisable(locked);
+        // D-24 (US-20): Start is disabled for an empty protocol and while a session runs.
+        startButton.setDisable(locked || protocol.getItems().isEmpty());
         undoButton.setDisable(locked || !history.canUndo());
         redoButton.setDisable(locked || !history.canRedo());
         updateGroupButton();
@@ -613,6 +655,7 @@ public class ProtocolsController {
     /**
      * Right list: one row per protocol item with position, name, dose and intensity, and its own
      * up, down and Remove buttons (C-20). The row index is the position given to the commands.
+     * A row can also be dragged onto another row to move it there (B-30, US-55).
      */
     private final class ItemRowCell extends ListCell<ProtocolItem> {
         private final Label position = new Label();
@@ -646,6 +689,73 @@ public class ProtocolsController {
             row = new HBox(12, position, expand, new VBox(2, name, detail, tags, children),
                     spacer(), edit, ungroup, duplicate, up, down, remove);
             row.setAlignment(Pos.CENTER_LEFT);
+            // B-30 (US-55): a row can be dragged onto another row, or below the last one.
+            setOnDragDetected(this::onDragDetected);
+            setOnDragOver(this::onDragOver);
+            setOnDragEntered(e -> {
+                if (acceptsDrop(e)) {
+                    setOpacity(DROP_TARGET_OPACITY);
+                }
+            });
+            setOnDragExited(e -> setOpacity(NORMAL_OPACITY));
+            setOnDragDropped(this::onDragDropped);
+        }
+
+        /** B-30: starts dragging this row, unless it is empty or a session is in progress. */
+        private void onDragDetected(MouseEvent event) {
+            TherapyProtocol protocol = selectedProtocol();
+            if (isEmpty() || getItem() == null || protocol == null
+                    || !historyOf(protocol).canEdit()) {
+                return;
+            }
+            Dragboard board = startDragAndDrop(TransferMode.MOVE);
+            ClipboardContent content = new ClipboardContent();
+            content.putString(String.valueOf(getIndex()));
+            board.setContent(content);
+            board.setDragView(snapshot(null, null));
+            event.consume();
+        }
+
+        private void onDragOver(DragEvent event) {
+            if (acceptsDrop(event)) {
+                event.acceptTransferModes(TransferMode.MOVE);
+            }
+            event.consume();
+        }
+
+        /**
+         * B-30: moves the dragged row here through {@link MoveItemCommand}, so the move is
+         * undoable. The command runs after the drop event, because it redraws the whole list.
+         */
+        private void onDragDropped(DragEvent event) {
+            boolean moved = false;
+            if (acceptsDrop(event)) {
+                TherapyProtocol protocol = selectedProtocol();
+                int from = draggedIndex(event);
+                int to = dropIndex();
+                Platform.runLater(() -> run(new MoveItemCommand(protocol, from, to)));
+                moved = true;
+            }
+            event.setDropCompleted(moved);
+            event.consume();
+        }
+
+        /** @return true if the drag comes from another row of this list and the move is valid */
+        private boolean acceptsDrop(DragEvent event) {
+            return event.getGestureSource() instanceof ItemRowCell
+                    && event.getGestureSource() != this
+                    && event.getDragboard().hasString()
+                    && MoveItemCommand.canMove(
+                            selectedProtocol(), draggedIndex(event), dropIndex());
+        }
+
+        private int draggedIndex(DragEvent event) {
+            return Integer.parseInt(event.getDragboard().getString());
+        }
+
+        /** @return this row's position, or the last position for the empty space below the rows */
+        private int dropIndex() {
+            return isEmpty() ? itemList.getItems().size() - 1 : getIndex();
         }
 
         @Override
