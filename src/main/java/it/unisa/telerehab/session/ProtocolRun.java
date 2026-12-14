@@ -23,6 +23,10 @@ import java.util.function.Function;
  * The run ends after the last exercise of the last cycle, or when the clinician stops the
  * current exercise (US-19).
  * <p>
+ * The clinician can skip the current exercise (US-18, D-08): it is stopped and the next one
+ * starts at once, without a rest. Skip is not allowed on the last exercise, during a rest or in
+ * Safety-Paused, so a skip never avoids the confirmation required after a safety pause (US-26).
+ * <p>
  * During the run the clinician can append an exercise at the end of the remaining sequence
  * (US-22, D-11) and remove an exercise not started yet (US-23). These changes act on the
  * sequence of this run, a copy made at creation, never on the protocol (D-43). In Circuit mode
@@ -44,7 +48,7 @@ public final class ProtocolRun {
     static final String CANNOT_ADD_MESSAGE =
             "An exercise can be added only while the protocol is running.";
     static final String NOT_REMOVABLE_MESSAGE = "No upcoming exercise to remove at position ";
-    static final String NOT_IMPLEMENTED_MESSAGE = "Not implemented yet: ";
+    static final String CANNOT_SKIP_MESSAGE = "The current exercise cannot be skipped now.";
 
     private final List<Exercise> sequence;
     private final ClinicalProfile profile;
@@ -194,21 +198,37 @@ public final class ProtocolRun {
     }
 
     /**
-     * @return true if Skip is allowed: not on a single exercise, not on the last one (US-18,
-     *         D-08, D-26)
+     * @return true if Skip is allowed (US-18, D-08): the current exercise is Running or Paused,
+     *         there is a next exercise (not on the last one, not on a protocol of one exercise)
+     *         and the run is not resting
      */
     public boolean canSkip() {
-        return false;
+        if (!isInProgress() || restSecondsLeft > 0 || getNextExercise().isEmpty()) {
+            return false;
+        }
+        SessionStateType state = currentSession.getState();
+        return state == SessionStateType.RUNNING || state == SessionStateType.PAUSED;
     }
 
-    /** Ends the current exercise and moves to the next one (US-18, D-26). */
+    /**
+     * Stops the current exercise and starts the next one at once, without a rest (US-18). The
+     * mode still receives the result of the skipped exercise and prepares the next one.
+     *
+     * @throws IllegalStateException if Skip is not allowed now ({@link #canSkip()})
+     */
     public void skip() {
-        throw notImplemented("skip (D-26)");
+        if (!canSkip()) {
+            throw new IllegalStateException(CANNOT_SKIP_MESSAGE);
+        }
+        currentSession.stop();
+        previous = resultOfCurrent();
+        goTo(position + 1); // there is a next exercise: checked by canSkip()
+        startPlanned();
     }
 
     /** @return true if an exercise can be added now: the run has started and not ended (US-22) */
     public boolean canAddExercise() {
-        return position >= 0 && !isFinished();
+        return isInProgress();
     }
 
     /**
@@ -233,7 +253,7 @@ public final class ProtocolRun {
      *         current one, never a completed one
      */
     public boolean canRemoveUpcoming(int position) {
-        return canAddExercise() && position >= 0
+        return isInProgress() && position >= 0
                 && position < getUpcomingExercises().size();
     }
 
@@ -265,6 +285,11 @@ public final class ProtocolRun {
         return restSecondsLeft;
     }
 
+    /** @return true if the run has started and has not ended */
+    private boolean isInProgress() {
+        return position >= 0 && !isFinished();
+    }
+
     /** @return the index in {@link #sequence} of the first exercise not started yet */
     private int firstNotStarted() {
         return restSecondsLeft > 0 ? position : position + 1;
@@ -288,8 +313,7 @@ public final class ProtocolRun {
 
     /** After a Completed exercise: the end, or the rest from the mode and the next exercise. */
     private void moveOn() {
-        previous = new ExerciseResult(currentSession.getCurrentExercise(),
-                peakHeartRateBpm, peakFatigueIndex);
+        previous = resultOfCurrent();
         if (!goTo(position + 1)) {
             ended = true;
             return;
@@ -298,6 +322,12 @@ public final class ProtocolRun {
         if (restSecondsLeft <= 0) {
             startPlanned();
         }
+    }
+
+    /** @return the current exercise with the peaks measured while it ran, for the mode */
+    private ExerciseResult resultOfCurrent() {
+        return new ExerciseResult(currentSession.getCurrentExercise(), peakHeartRateBpm,
+                peakFatigueIndex);
     }
 
     /**
@@ -333,9 +363,5 @@ public final class ProtocolRun {
 
     private boolean hasAnotherCycle() {
         return currentCycle < getTotalCycles() && !sequence.isEmpty();
-    }
-
-    private static UnsupportedOperationException notImplemented(String what) {
-        return new UnsupportedOperationException(NOT_IMPLEMENTED_MESSAGE + what);
     }
 }
