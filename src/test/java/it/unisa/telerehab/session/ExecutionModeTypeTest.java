@@ -1,6 +1,7 @@
 package it.unisa.telerehab.session;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,11 +17,13 @@ import it.unisa.telerehab.telemetry.FakeTelemetryProvider;
 
 /**
  * Tests for D-27 (US-32): the modes offered by the Start dialog, Sequential by default, and the
- * mode fixed at start for the whole run.
+ * mode fixed at start for the whole run. D-28: Circuit asks for the number of cycles.
  */
 class ExecutionModeTypeTest {
 
     private static final int SECONDS = 2;
+    private static final int ONE_CYCLE = 1;
+    private static final int THREE_CYCLES = 3;
 
     @Test
     void sequentialIsTheDefault() {
@@ -29,7 +32,7 @@ class ExecutionModeTypeTest {
 
     @Test
     void sequentialCreatesASequentialMode() {
-        ExecutionMode mode = ExecutionModeType.SEQUENTIAL.create();
+        ExecutionMode mode = ExecutionModeType.SEQUENTIAL.create(ONE_CYCLE);
 
         assertTrue(mode instanceof SequentialMode);
         assertEquals(ExecutionModeType.SEQUENTIAL.getDisplayName(), mode.getDisplayName());
@@ -37,8 +40,27 @@ class ExecutionModeTypeTest {
 
     @Test
     void everyStartGetsItsOwnMode() {
-        assertNotSame(ExecutionModeType.SEQUENTIAL.create(),
-                ExecutionModeType.SEQUENTIAL.create());
+        assertNotSame(ExecutionModeType.SEQUENTIAL.create(ONE_CYCLE),
+                ExecutionModeType.SEQUENTIAL.create(ONE_CYCLE));
+    }
+
+    @Test
+    void circuitCreatesACircuitModeWithTheChosenCycles() {
+        ExecutionMode mode = ExecutionModeType.CIRCUIT.create(THREE_CYCLES);
+
+        assertTrue(mode instanceof CircuitMode);
+        assertEquals(THREE_CYCLES, mode.getCycles());
+    }
+
+    @Test
+    void onlyCircuitAsksForTheCycles() {
+        assertTrue(ExecutionModeType.CIRCUIT.usesCycles());
+        assertFalse(ExecutionModeType.SEQUENTIAL.usesCycles());
+    }
+
+    @Test
+    void sequentialIgnoresTheCycles() {
+        assertEquals(ONE_CYCLE, ExecutionModeType.SEQUENTIAL.create(THREE_CYCLES).getCycles());
     }
 
     @Test
@@ -48,7 +70,7 @@ class ExecutionModeTypeTest {
 
     @Test
     void theModeChosenAtStartStaysForTheWholeRun() {
-        ExecutionMode chosen = ExecutionModeType.DEFAULT.create();
+        ExecutionMode chosen = ExecutionModeType.DEFAULT.create(ONE_CYCLE);
         Exercise squat = Exercise.builder()
                 .name("Squat")
                 .district(AnatomicalDistrict.LOWER_LIMB)
