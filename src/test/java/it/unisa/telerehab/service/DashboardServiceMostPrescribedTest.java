@@ -1,5 +1,6 @@
 package it.unisa.telerehab.service;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,7 +17,6 @@ import it.unisa.telerehab.model.Exercise;
 import it.unisa.telerehab.model.ExerciseItem;
 import it.unisa.telerehab.model.TherapyModule;
 import it.unisa.telerehab.model.TherapyProtocol;
-import it.unisa.telerehab.service.DashboardService.PrescribedExercise;
 
 /**
  * Tests of {@link DashboardService#mostPrescribed()} (B-26, US-45, D-17): occurrences in all the
@@ -29,6 +29,7 @@ class DashboardServiceMostPrescribedTest {
 
     private ProtocolService protocols;
     private ExerciseCatalog catalog;
+    private SessionHistory history;
     private DashboardService dashboard;
 
     private Exercise exercise(String name) {
@@ -52,19 +53,20 @@ class DashboardServiceMostPrescribedTest {
         return protocol;
     }
 
-    private static List<String> names(List<PrescribedExercise> rows) {
+    private static List<String> names(List<DashboardService.PrescribedExercise> rows) {
         return rows.stream().map(row -> row.exercise().getName()).toList();
     }
 
-    private static List<Integer> counts(List<PrescribedExercise> rows) {
-        return rows.stream().map(PrescribedExercise::count).toList();
+    private static List<Integer> counts(List<DashboardService.PrescribedExercise> rows) {
+        return rows.stream().map(DashboardService.PrescribedExercise::count).toList();
     }
 
     @BeforeEach
     void setUp() {
         protocols = new ProtocolService();
         catalog = new ExerciseCatalog(protocols);
-        dashboard = new DashboardService(catalog, protocols);
+        history = new SessionHistory(() -> "Session", Clock.systemDefaultZone());
+        dashboard = new DashboardService(catalog, protocols, history);
     }
 
     @Test
@@ -85,7 +87,7 @@ class DashboardServiceMostPrescribedTest {
         Exercise plank = exercise("Plank");
         protocol("Morning", squat, plank, squat);
         protocol("Evening", squat);
-        List<PrescribedExercise> rows = dashboard.mostPrescribed();
+        List<DashboardService.PrescribedExercise> rows = dashboard.mostPrescribed();
         assertEquals(List.of("Squat", "Plank"), names(rows));
         assertEquals(List.of(3, 1), counts(rows));
     }
@@ -97,7 +99,7 @@ class DashboardServiceMostPrescribedTest {
         TherapyProtocol protocol = protocol("With module", plank);
         protocol.insertItem(1, new TherapyModule("Warm-up",
                 List.of(new ExerciseItem(squat.getId()), new ExerciseItem(plank.getId()))));
-        List<PrescribedExercise> rows = dashboard.mostPrescribed();
+        List<DashboardService.PrescribedExercise> rows = dashboard.mostPrescribed();
         assertEquals(List.of("Plank", "Squat"), names(rows));
         assertEquals(List.of(2, 1), counts(rows));
     }
@@ -152,7 +154,7 @@ class DashboardServiceMostPrescribedTest {
         protocol("Keep", plank);
         TherapyProtocol deleted = protocol("Delete", squat, squat);
         protocols.delete(deleted.getId());
-        List<PrescribedExercise> rows = dashboard.mostPrescribed();
+        List<DashboardService.PrescribedExercise> rows = dashboard.mostPrescribed();
         assertEquals(List.of("Plank"), names(rows));
         assertEquals(List.of(1), counts(rows));
     }
@@ -161,21 +163,28 @@ class DashboardServiceMostPrescribedTest {
     void theResultCannotBeModified() {
         Exercise squat = exercise("Squat");
         protocol("A", squat);
-        List<PrescribedExercise> rows = dashboard.mostPrescribed();
+        List<DashboardService.PrescribedExercise> rows = dashboard.mostPrescribed();
         assertThrows(UnsupportedOperationException.class, () -> rows.remove(0));
     }
 
     @Test
     void nullCatalogIsRejected() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> new DashboardService(null, protocols));
+                () -> new DashboardService(null, protocols, history));
         assertEquals(DashboardService.CATALOG_REQUIRED_MESSAGE, e.getMessage());
     }
 
     @Test
     void nullProtocolServiceIsRejected() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> new DashboardService(catalog, null));
+                () -> new DashboardService(catalog, null, history));
         assertEquals(DashboardService.PROTOCOLS_REQUIRED_MESSAGE, e.getMessage());
+    }
+
+    @Test
+    void nullSessionHistoryIsRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> new DashboardService(catalog, protocols, null));
+        assertEquals(DashboardService.HISTORY_REQUIRED_MESSAGE, e.getMessage());
     }
 }
