@@ -17,6 +17,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
 import javafx.stage.WindowEvent;
 import javafx.util.Duration;
 
@@ -39,7 +40,8 @@ import javafx.util.Duration;
  * {@link ProtocolRun}, which sends it the events of every exercise as one session, and the
  * buttons act on the session of the current exercise. The title is the current exercise and a
  * line shows the next one, "-" on the last one (US-21, D-25); Skip moves to the next exercise
- * and is enabled only when the run allows it (US-18, D-26), never for a single exercise.
+ * and is enabled only when the run allows it (US-18, D-26), never for a single exercise. In
+ * Circuit mode a line shows "Cycle k / N" (US-36, D-29).
  * <p>
  * When the session enters Safety-Paused, an alert lists every cause with its value and limit
  * (US-24, US-25, A-15). After a safety pause, Resume is enabled too, but it asks the clinician
@@ -48,6 +50,9 @@ import javafx.util.Duration;
 public class SessionMonitorController implements SessionListener {
 
     static final String NO_VALUE = "-";
+    static final String CYCLE_FORMAT = "Cycle %d / %d";
+    /** A run of one cycle has nothing to count: the cycle line is hidden. */
+    static final int ONE_CYCLE = 1;
     static final String SESSION_REQUIRED_MESSAGE = "The session to monitor is required.";
     static final String RUN_REQUIRED_MESSAGE = "The protocol run to monitor is required.";
     static final String STOP_TITLE = "Stop session";
@@ -63,6 +68,8 @@ public class SessionMonitorController implements SessionListener {
     @FXML private Label exerciseNameLabel;
     @FXML private Label stateLabel;
     @FXML private Label nextExerciseLabel;
+    @FXML private HBox cycleRow;
+    @FXML private Label cycleLabel;
     @FXML private Label elapsedValue;
     @FXML private Label remainingValue;
     @FXML private Label heartRateValue;
@@ -120,8 +127,8 @@ public class SessionMonitorController implements SessionListener {
                 event -> {
                     tick.run();
                     // A rest, or an exercise added or removed (D-30), changes the next exercise
-                    // and Skip without a change of state.
-                    showNextExercise();
+                    // and Skip without a change of state; a new cycle starts with Running.
+                    showProtocolProgress();
                     updateButtons();
                 }));
         ticker.setCycleCount(Animation.INDEFINITE);
@@ -133,14 +140,32 @@ public class SessionMonitorController implements SessionListener {
         exerciseNameLabel.setText(session.getCurrentExercise().getName());
         stateLabel.setText(session.getState().getDisplayName());
         onTimeChanged(session.getElapsedSeconds(), session.getRemainingSeconds());
-        showNextExercise();
+        showProtocolProgress();
         updateButtons();
     }
 
-    /** Next exercise of the protocol; always "-" for a single exercise (US-21). */
-    private void showNextExercise() {
+    /**
+     * Next exercise of the protocol, always "-" for a single exercise (US-21); "Cycle k / N" when
+     * the run repeats the sequence (Circuit, US-36, D-29), hidden otherwise.
+     */
+    private void showProtocolProgress() {
         Optional<Exercise> next = run == null ? Optional.empty() : run.getNextExercise();
         nextExerciseLabel.setText(nextExerciseText(next));
+        boolean cycles = run != null && run.getTotalCycles() > ONE_CYCLE;
+        cycleRow.setVisible(cycles);
+        cycleRow.setManaged(cycles);
+        if (cycles) {
+            cycleLabel.setText(cycleText(run.getCurrentCycle(), run.getTotalCycles()));
+        }
+    }
+
+    /**
+     * @param current the cycle being executed, from 1
+     * @param total   how many cycles the run executes
+     * @return for example "Cycle 2 / 3" (US-36)
+     */
+    static String cycleText(int current, int total) {
+        return String.format(CYCLE_FORMAT, current, total);
     }
 
     /**
@@ -171,7 +196,7 @@ public class SessionMonitorController implements SessionListener {
             // In a protocol, Running can come from the session of the next exercise.
             run.getCurrentSession().ifPresent(current -> session = current);
             exerciseNameLabel.setText(session.getCurrentExercise().getName());
-            showNextExercise();
+            showProtocolProgress();
         }
         stateLabel.setText(state.getDisplayName());
         updateButtons();

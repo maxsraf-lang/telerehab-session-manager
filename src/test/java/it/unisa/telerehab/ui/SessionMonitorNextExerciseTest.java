@@ -9,7 +9,10 @@ import org.junit.jupiter.api.Test;
 import it.unisa.telerehab.model.AnatomicalDistrict;
 import it.unisa.telerehab.model.Exercise;
 
-/** Tests for D-25 (US-21): the "Next" line of the Session Monitor, "-" on the last exercise. */
+/**
+ * Tests for D-25 (US-21): the "Next" line of the Session Monitor, "-" on the last exercise.
+ * D-29 (US-36): the "Cycle k / N" line of Circuit mode.
+ */
 class SessionMonitorNextExerciseTest {
 
     @Test
@@ -28,5 +31,15 @@ class SessionMonitorNextExerciseTest {
     @Test
     void showsADashOnTheLastExercise() {
         assertEquals("-", SessionMonitorController.nextExerciseText(Optional.empty()));
+    }
+
+    @Test
+    void showsTheCurrentCycleAndTheTotal() {
+        assertEquals("Cycle 2 / 3", SessionMonitorController.cycleText(2, 3));
+    }
+
+    @Test
+    void showsTheLastCycle() {
+        assertEquals("Cycle 10 / 10", SessionMonitorController.cycleText(10, 10));
     }
 }

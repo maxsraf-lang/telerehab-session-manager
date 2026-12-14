@@ -10,7 +10,7 @@
 
 <!--
     Session Monitor (D-14, US-14, US-15): current exercise, next exercise of a protocol (US-21,
-    D-25), state, elapsed and remaining time (D-15) and the four vital signs of the running
+    D-25), "Cycle k / N" in Circuit mode (US-36, D-29), state, elapsed and remaining time (D-15) and the four vital signs of the running
     session. Pause (D-17), Resume (D-18), Stop (D-19) and Skip (D-26) buttons, each enabled only
     when the session allows it. Styles come from the common stylesheet telerehab.css (A-17,
     D-35).
@@ -27,6 +27,10 @@
     <HBox spacing="8" alignment="CENTER_LEFT">
         <Label text="Next" styleClass="strong"/>
         <Label fx:id="nextExerciseLabel" wrapText="true"/>
+    </HBox>
+
+    <HBox fx:id="cycleRow" spacing="8" alignment="CENTER_LEFT">
+        <Label fx:id="cycleLabel" styleClass="strong"/>
     </HBox>
 
     <HBox spacing="8" alignment="CENTER_LEFT">
