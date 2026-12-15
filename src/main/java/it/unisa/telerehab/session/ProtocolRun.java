@@ -68,6 +68,7 @@ public final class ProtocolRun {
     static final String CANNOT_SKIP_MESSAGE = "The current exercise cannot be skipped now.";
     static final String CANNOT_SKIP_MODULE_MESSAGE = "The current module cannot be skipped now.";
     static final String NOT_MOVABLE_MESSAGE = "No upcoming exercise to move at position ";
+    static final String CANNOT_STOP_MESSAGE = "The protocol run cannot be stopped now.";
 
     private final List<Exercise> sequence;
     /**
@@ -97,6 +98,11 @@ public final class ProtocolRun {
     /** The exercise just finished, given to the mode when the next one starts. */
     private ExerciseResult previous;
     /** True while {@link #skip()} stops the current exercise, so the run does not end. */
+    /**
+     * The current exercise as written in the protocol, before the mode prepared it (A-21): the
+     * monitor compares it with the executed one to show a reduction (US-34).
+     */
+    private Exercise plannedCurrent;
     private boolean skipping;
     private boolean ended;
 
@@ -194,7 +200,8 @@ public final class ProtocolRun {
         }
         provider = providerFactory.apply(profile);
         position = 0;
-        startExercise(sequence.get(0));
+        plannedCurrent = sequence.get(0);
+        startExercise(plannedCurrent);
     }
 
     /**
@@ -238,6 +245,20 @@ public final class ProtocolRun {
             return Optional.empty();
         }
         return Optional.of(currentSession.getCurrentExercise());
+    }
+
+    
+    /**
+     * @return the current exercise as written in the protocol, before the mode prepared it: the
+     *         same as {@link #getCurrentExercise()} unless the mode changed it, for example the
+     *         Adaptive mode reduced it (US-34, A-21); during a rest the one just finished; empty
+     *         before start and after the end
+     */
+    public Optional<Exercise> getPlannedCurrentExercise() {
+        if (currentSession == null || isFinished()) {
+            return Optional.empty();
+        }
+        return Optional.of(plannedCurrent);
     }
 
     /**
@@ -431,7 +452,36 @@ public final class ProtocolRun {
     public int getRestSecondsLeft() {
         return restSecondsLeft;
     }
+    
+    /**
+     * @return true if the clinician can stop the whole run now (A-19): during a rest, or when the
+     *         current exercise can be stopped (D-19); false before start and after the end
+     */
+    public boolean canStop() {
+        return isInProgress() && (restSecondsLeft > 0 || currentSession.canStop());
+    }
 
+    /**
+     * Stops the whole run, also during a rest (A-19): the clinician can always end the protocol.
+     * During an exercise its session is stopped; during a rest the exercise just finished is
+     * already Completed, so the run ends here and tells the listeners itself that it was
+     * stopped, as the session would (history, lock of the editing, D-43).
+     *
+     * @throws IllegalStateException if the run cannot be stopped now ({@link #canStop()})
+     */
+    public void stop() {
+        if (!canStop()) {
+            throw new IllegalStateException(CANNOT_STOP_MESSAGE);
+        }
+        if (restSecondsLeft <= 0) {
+            currentSession.stop(); // the relay passes Stopped on to the listeners
+            return;
+        }
+        restSecondsLeft = 0;
+        ended = true;
+        listeners.forEach(listener -> listener.onStateChanged(SessionStateType.STOPPED));
+    }
+    
     /**
      * @return true if the current exercise can be left for another one (Skip, Skip module): the
      *         run is in progress and not resting, the exercise is Running or Paused (D-08)
@@ -535,7 +585,8 @@ public final class ProtocolRun {
             ended = true;
             return;
         }
-        startExercise(mode.prepareNext(sequence.get(position), previous));
+        plannedCurrent = sequence.get(position);
+        startExercise(mode.prepareNext(plannedCurrent, previous));
     }
 
     /**
