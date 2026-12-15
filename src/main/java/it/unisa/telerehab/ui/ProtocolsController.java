@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 
 import edu.unisa.medsim.ClinicalProfileRegistry;
 import it.unisa.telerehab.command.AddExerciseCommand;
+import it.unisa.telerehab.command.AddModulesCommand;
 import it.unisa.telerehab.command.CommandHistory;
 import it.unisa.telerehab.command.DuplicateModuleCommand;
 import it.unisa.telerehab.command.EditItemParametersCommand;
@@ -117,6 +118,15 @@ public class ProtocolsController {
     static final String LIBRARY_FILES = "Clinical Module Library (*.json)";
     static final String LIBRARY_FILE_NAME = "module-library.json";
     static final String EXPORT_ERROR_TITLE = "Modules not exported";
+    // A-27 (US-50): import of a Clinical Module Library into the selected protocol
+    static final String IMPORT_WINDOW_TITLE = "Import modules from a Clinical Module Library";
+    static final String IMPORT_RESULT_TITLE = "Modules imported";
+    static final String IMPORT_ERROR_TITLE = "Modules not imported";
+    static final String IMPORTED_FORMAT = "Imported: %s.";
+    static final String SKIPPED_FORMAT =
+            "Skipped, a module with the same name is already in the protocol: %s.";
+    static final String NOTHING_IMPORTED = "No module imported.";
+    static final String LINE_BREAK = "\n";
     static final String PROFILE_REGISTRY_REQUIRED_MESSAGE = "Profile registry is required.";
     static final String NO_SELECTION_TITLE = "No protocol selected";
     static final String NO_SELECTION_MESSAGE = "Select a protocol to see its exercises.";
@@ -204,6 +214,7 @@ public class ProtocolsController {
     @FXML private Button deleteButton;
     @FXML private MenuItem saveItem;
     @FXML private MenuItem exportModulesItem;
+    @FXML private MenuItem importModulesItem;
     /** A-24: writes the selected protocol to a file; it has no state, so the view creates it. */
     private final ProtocolFileStore fileStore = new ProtocolFileStore();
     private final ModuleLibraryStore libraryStore = new ModuleLibraryStore();
@@ -426,6 +437,68 @@ public class ProtocolsController {
             showMessage(Alert.AlertType.ERROR, EXPORT_ERROR_TITLE, e.getMessage());
         }
     }
+        /**
+     * A-27 (US-50): adds the modules of a Clinical Module Library file at the end of the selected
+     * protocol. A module whose name is already in the protocol is skipped and reported (D-19);
+     * the exercises missing in the catalog are added first, then the modules go through
+     * {@link AddModulesCommand}, so the import can be undone. An invalid file changes nothing.
+     */
+    @FXML
+    private void onImportModules() {
+        TherapyProtocol protocol = selectedProtocol();
+        if (protocol == null || !historyOf(protocol).canEdit()) {
+            return; // not reachable: the menu item is disabled in these cases
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(IMPORT_WINDOW_TITLE);
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter(LIBRARY_FILES, PROTOCOL_FILE_PATTERN));
+        File file = chooser.showOpenDialog(protocolList.getScene().getWindow());
+        if (file == null) {
+            return; // the user cancelled
+        }
+        ModuleLibraryStore.ImportResult result;
+        try {
+            result = libraryStore.read(file.toPath(), catalog::findById, moduleNamesOf(protocol));
+        } catch (IOException | IllegalArgumentException e) {
+            showMessage(Alert.AlertType.ERROR, IMPORT_ERROR_TITLE, e.getMessage());
+            return;
+        }
+        if (!result.modules().isEmpty()) {
+            result.missingExercises().forEach(catalog::add);
+            run(new AddModulesCommand(protocol, result.modules()));
+        }
+        showMessage(Alert.AlertType.INFORMATION, IMPORT_RESULT_TITLE, importSummary(
+                result.modules().stream().map(TherapyModule::getName).toList(),
+                result.skippedNames()));
+    }
+
+    /** @return the names of the modules of the protocol, compared with the file (D-19) */
+    private static List<String> moduleNamesOf(TherapyProtocol protocol) {
+        List<String> names = new ArrayList<>();
+        for (ProtocolItem item : protocol.getItems()) {
+            if (item instanceof TherapyModule module) {
+                names.add(module.getName());
+            }
+        }
+        return names;
+    }
+
+    /**
+     * @param imported names of the modules added
+     * @param skipped  names of the modules skipped because already in the protocol (D-19)
+     * @return the message shown after an import (US-50), for example
+     *         "Imported: Cool-down." and, on a new line, the skipped modules
+     */
+    static String importSummary(List<String> imported, List<String> skipped) {
+        String summary = imported.isEmpty() ? NOTHING_IMPORTED
+                : String.format(IMPORTED_FORMAT, String.join(NAMES_SEPARATOR, imported));
+        if (!skipped.isEmpty()) {
+            summary += LINE_BREAK + String.format(SKIPPED_FORMAT,
+                    String.join(NAMES_SEPARATOR, skipped));
+        }
+        return summary;
+    }
     
     /** @return the protocol name as a file name, for example "Cardio start.json" */
     private static String fileNameFor(TherapyProtocol protocol) {
@@ -601,6 +674,7 @@ public class ProtocolsController {
             redoButton.setDisable(true);
             groupButton.setDisable(true);
             exportModulesItem.setDisable(true);
+            importModulesItem.setDisable(true);
             lastChangeLabel.setText(EMPTY);
             return;
         }
@@ -620,6 +694,7 @@ public class ProtocolsController {
         // button is disabled; the rule is asked to the history, not repeated here.
         boolean locked = !history.canEdit();
         addButton.setDisable(locked);
+        importModulesItem.setDisable(locked); // A-27: the import changes the protocol (D-43)
         // D-24 (US-20): Start is disabled for an empty protocol and while a session runs.
         startButton.setDisable(locked || protocol.getItems().isEmpty());
         undoButton.setDisable(locked || !history.canUndo());

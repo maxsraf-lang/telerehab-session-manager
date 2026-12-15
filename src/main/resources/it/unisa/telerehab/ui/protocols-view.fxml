@@ -28,6 +28,9 @@
     Sprint 3 (A-26, US-49): the file actions of the selected protocol are in one "File" menu, so
            the tab does not get more buttons: "Save protocol to file" (A-24) and "Export selected
            modules" to a Clinical Module Library file.
+    Sprint 3 (A-27, US-50): "Import modules" in the same menu adds the modules of a library file
+           at the end of the selected protocol; a module with a name already there is skipped and
+           reported (D-19).
     Styles come from the common stylesheet telerehab.css (A-17, D-35): only its style classes here.
 -->
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
@@ -78,6 +81,8 @@
                                   onAction="#onSaveToFile"/>
                         <MenuItem fx:id="exportModulesItem" text="Export selected modules..."
                                   onAction="#onExportModules"/>
+                        <MenuItem fx:id="importModulesItem" text="Import modules..."
+                                  onAction="#onImportModules"/>
                     </items>
                 </MenuButton>
                 <Button fx:id="deleteButton" text="Delete protocol" onAction="#onDeleteProtocol"
