@@ -31,6 +31,7 @@ import it.unisa.telerehab.model.ExerciseItem;
 import it.unisa.telerehab.model.ParameterOverrides;
 import it.unisa.telerehab.model.ProtocolItem;
 import it.unisa.telerehab.model.TherapyModule;
+import it.unisa.telerehab.persistence.ModuleLibraryStore;
 import it.unisa.telerehab.persistence.ProtocolFileStore;
 import it.unisa.telerehab.model.TherapyProtocol;
 import it.unisa.telerehab.service.ExerciseCatalog;
@@ -51,6 +52,7 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
@@ -110,6 +112,11 @@ public class ProtocolsController {
     // A-25 (US-48): loading a protocol from a JSON file (D-18).
     static final String LOAD_WINDOW_TITLE = "Load protocol from file";
     static final String LOAD_ERROR_TITLE = "Protocol not loaded";
+    // A-26 (US-49): export of the selected modules to a Clinical Module Library file
+    static final String EXPORT_WINDOW_TITLE = "Export modules to a Clinical Module Library";
+    static final String LIBRARY_FILES = "Clinical Module Library (*.json)";
+    static final String LIBRARY_FILE_NAME = "module-library.json";
+    static final String EXPORT_ERROR_TITLE = "Modules not exported";
     static final String PROFILE_REGISTRY_REQUIRED_MESSAGE = "Profile registry is required.";
     static final String NO_SELECTION_TITLE = "No protocol selected";
     static final String NO_SELECTION_MESSAGE = "Select a protocol to see its exercises.";
@@ -195,9 +202,11 @@ public class ProtocolsController {
     @FXML private ListView<ProtocolItem> itemList;
     @FXML private Label lastChangeLabel;
     @FXML private Button deleteButton;
-    @FXML private Button saveButton;
+    @FXML private MenuItem saveItem;
+    @FXML private MenuItem exportModulesItem;
     /** A-24: writes the selected protocol to a file; it has no state, so the view creates it. */
     private final ProtocolFileStore fileStore = new ProtocolFileStore();
+    private final ModuleLibraryStore libraryStore = new ModuleLibraryStore();
     @FXML private Button groupButton;
 
     /** C-31: the modules whose exercises are shown under their row (view state only). */
@@ -243,7 +252,10 @@ public class ProtocolsController {
         // C-31 (US-51): several rows can be selected (Ctrl/Cmd+click) to group them.
         itemList.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         itemList.getSelectionModel().getSelectedIndices()
-                .addListener((ListChangeListener<Integer>) change -> updateGroupButton());
+                .addListener((ListChangeListener<Integer>) change -> {
+                    updateGroupButton();
+                    updateExportItem();
+                });
 
         // Observer: names edited or exercises deleted in the Catalog tab are shown here at once.
         catalog.addListener(this::onCatalogChanged);
@@ -389,6 +401,32 @@ public class ProtocolsController {
         }
     }
 
+        /**
+     * A-26 (US-49): exports the selected modules to a Clinical Module Library file chosen by the
+     * user, with the data of the exercises they use, so colleagues can import them (US-50).
+     */
+    @FXML
+    private void onExportModules() {
+        List<TherapyModule> modules = selectedModules();
+        if (modules.isEmpty()) {
+            return; // not reachable: the menu item is disabled in this case
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(EXPORT_WINDOW_TITLE);
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter(LIBRARY_FILES, PROTOCOL_FILE_PATTERN));
+        chooser.setInitialFileName(LIBRARY_FILE_NAME);
+        File file = chooser.showSaveDialog(protocolList.getScene().getWindow());
+        if (file == null) {
+            return; // the user cancelled
+        }
+        try {
+            libraryStore.export(modules, catalog::findById, file.toPath());
+        } catch (IOException | IllegalArgumentException e) {
+            showMessage(Alert.AlertType.ERROR, EXPORT_ERROR_TITLE, e.getMessage());
+        }
+    }
+    
     /** @return the protocol name as a file name, for example "Cardio start.json" */
     private static String fileNameFor(TherapyProtocol protocol) {
         return protocol.getName().replaceAll(UNSAFE_FILE_NAME_CHARACTERS, "_")
@@ -551,7 +589,7 @@ public class ProtocolsController {
         TherapyProtocol protocol = selectedProtocol();
         boolean none = protocol == null;
         deleteButton.setDisable(none);
-        saveButton.setDisable(none); // A-24: saving does not change the protocol, so no lock
+        saveItem.setDisable(none); // A-24: saving does not change the protocol, so no lock
         addButton.setDisable(none);
         startButton.setDisable(none);
         if (none) {
@@ -562,6 +600,7 @@ public class ProtocolsController {
             undoButton.setDisable(true);
             redoButton.setDisable(true);
             groupButton.setDisable(true);
+            exportModulesItem.setDisable(true);
             lastChangeLabel.setText(EMPTY);
             return;
         }
@@ -586,6 +625,7 @@ public class ProtocolsController {
         undoButton.setDisable(locked || !history.canUndo());
         redoButton.setDisable(locked || !history.canRedo());
         updateGroupButton();
+        updateExportItem();
         lastChangeLabel.setText(history.describeLastChange(exerciseNames)
                 .map(description -> String.format(LAST_CHANGE_FORMAT, description))
                 .orElse(EMPTY));
@@ -605,6 +645,29 @@ public class ProtocolsController {
         List<Integer> positions = itemList.getSelectionModel().getSelectedIndices();
         groupButton.setDisable(protocol == null || !historyOf(protocol).canEdit()
                 || !GroupCommand.canGroup(protocol, positions));
+    }
+
+
+        /**
+     * A-26 (US-49): "Export selected modules" is enabled when at least one selected row is a
+     * module. Exporting does not change the protocol, so it is allowed also during a session.
+     */
+    private void updateExportItem() {
+        exportModulesItem.setDisable(selectedModules().isEmpty());
+    }
+
+    /** @return the selected rows that are modules, in protocol order (A-26) */
+    private List<TherapyModule> selectedModules() {
+        List<Integer> positions =
+                new ArrayList<>(itemList.getSelectionModel().getSelectedIndices());
+        positions.sort(null);
+        List<TherapyModule> modules = new ArrayList<>();
+        for (int position : positions) {
+            if (itemList.getItems().get(position) instanceof TherapyModule module) {
+                modules.add(module);
+            }
+        }
+        return modules;
     }
 
     /** C-31: shows or hides the exercises of a module under its row. */

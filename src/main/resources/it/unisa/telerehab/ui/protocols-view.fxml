@@ -4,6 +4,8 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.MenuButton?>
+<?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
@@ -23,6 +25,9 @@
     Sprint 3 (B-25, US-60): the Home button (home-button.fxml) before the title goes back to Home.
     Sprint 3 (A-24, US-47): "Save to file" writes the selected protocol to a JSON file (D-18, D-44).
     Sprint 3 (A-25, US-48): "Load from file", under the list, adds a protocol from a JSON file.
+    Sprint 3 (A-26, US-49): the file actions of the selected protocol are in one "File" menu, so
+           the tab does not get more buttons: "Save protocol to file" (A-24) and "Export selected
+           modules" to a Clinical Module Library file.
     Styles come from the common stylesheet telerehab.css (A-17, D-35): only its style classes here.
 -->
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
@@ -67,7 +72,14 @@
                 <Label fx:id="lastChangeLabel" styleClass="muted" wrapText="true"
                        HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
                 <Button fx:id="groupButton" text="Group selected" onAction="#onGroup"/>
-                <Button fx:id="saveButton" text="Save to file" onAction="#onSaveToFile"/>
+                <MenuButton text="File">
+                    <items>
+                        <MenuItem fx:id="saveItem" text="Save protocol to file..."
+                                  onAction="#onSaveToFile"/>
+                        <MenuItem fx:id="exportModulesItem" text="Export selected modules..."
+                                  onAction="#onExportModules"/>
+                    </items>
+                </MenuButton>
                 <Button fx:id="deleteButton" text="Delete protocol" onAction="#onDeleteProtocol"
                         styleClass="button-danger"/>
             </HBox>

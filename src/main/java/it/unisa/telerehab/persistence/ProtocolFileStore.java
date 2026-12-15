@@ -47,6 +47,10 @@ import it.unisa.telerehab.service.ProtocolService;
  * protocol is created (a name already in use is rejected, D-18), the exercises missing in the
  * catalog are added and the items are inserted. An exercise already in the catalog keeps the
  * catalog data.
+ * <p>
+ * The conversions of exercises, items and modules are package-private: the Clinical Module
+ * Library ({@link ModuleLibraryStore}, US-49, US-50) uses the same file records and the same
+ * checks, so they are written once.
  */
 public final class ProtocolFileStore {
 
@@ -63,7 +67,7 @@ public final class ProtocolFileStore {
     public static final String UNKNOWN_PROFILE_MESSAGE =
             "The protocol file has an unknown patient profile: ";
     public static final String UNKNOWN_EXERCISE_MESSAGE =
-            "The protocol file uses an exercise that it does not contain: ";
+            "The file uses an exercise that it does not contain: ";
     public static final String INVALID_DATA_MESSAGE = "The protocol file contains invalid data: ";
     static final String MISSING_VALUE = "a required value is missing.";
     public static final String SERVICE_REQUIRED_MESSAGE = "Protocol service is required.";
@@ -168,7 +172,7 @@ public final class ProtocolFileStore {
     }
 
     /** @return the exercises of the file by id, in file order; the model checks every value */
-    private static Map<UUID, Exercise> toExercises(List<ExerciseData> exercises) {
+    static Map<UUID, Exercise> toExercises(List<ExerciseData> exercises) {
         Map<UUID, Exercise> result = new LinkedHashMap<>();
         for (ExerciseData data : exercises) {
             EnumSet<ClinicalTag> tags = EnumSet.noneOf(ClinicalTag.class);
@@ -201,11 +205,7 @@ public final class ProtocolFileStore {
         List<ProtocolItem> result = new ArrayList<>();
         for (ItemData data : items) {
             if (ProtocolFile.MODULE_TYPE.equals(data.type())) {
-                List<ExerciseItem> moduleExercises = new ArrayList<>();
-                for (ItemData exercise : data.moduleExercises()) {
-                    moduleExercises.add(toExerciseItem(exercise, lookup));
-                }
-                result.add(new TherapyModule(data.moduleName(), moduleExercises));
+                result.add(toModule(data, lookup));
             } else if (ProtocolFile.EXERCISE_TYPE.equals(data.type())) {
                 result.add(toExerciseItem(data, lookup));
             } else {
@@ -213,6 +213,15 @@ public final class ProtocolFileStore {
             }
         }
         return result;
+    }
+
+    /** @return the module of the file, with its exercises; the model checks name and size */
+    static TherapyModule toModule(ItemData data, Function<UUID, Optional<Exercise>> lookup) {
+        List<ExerciseItem> moduleExercises = new ArrayList<>();
+        for (ItemData exercise : data.moduleExercises()) {
+            moduleExercises.add(toExerciseItem(exercise, lookup));
+        }
+        return new TherapyModule(data.moduleName(), moduleExercises);
     }
 
     /** The item is resolved once with its exercise, so overrides that do not fit are refused. */
@@ -249,7 +258,7 @@ public final class ProtocolFileStore {
                 protocol.getTargetProfile().name(), exercises, items);
     }
 
-    private static ExerciseData toData(Exercise exercise) {
+    static ExerciseData toData(Exercise exercise) {
         List<String> tags = new ArrayList<>();
         for (ClinicalTag tag : exercise.getTags()) {
             tags.add(tag.name());
@@ -260,7 +269,7 @@ public final class ProtocolFileStore {
                 exercise.getMaxSafeHeartRate(), tags);
     }
 
-    private static ItemData toData(ProtocolItem item) {
+    static ItemData toData(ProtocolItem item) {
         if (item instanceof TherapyModule module) {
             List<ItemData> moduleExercises = new ArrayList<>();
             for (ExerciseItem exercise : module.getExercises()) {
@@ -288,7 +297,7 @@ public final class ProtocolFileStore {
     }
 
     /** A problem of the file itself, whose message is already clear for the user. */
-    private static final class InvalidFileException extends IllegalArgumentException {
+    static final class InvalidFileException extends IllegalArgumentException {
 
         private static final long serialVersionUID = 1L;
 
