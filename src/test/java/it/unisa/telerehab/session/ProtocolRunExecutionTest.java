@@ -208,7 +208,8 @@ class ProtocolRunExecutionTest {
 
         assertEquals(0, run.getRestSecondsLeft());
         assertEquals(Optional.of(LUNGE), run.getCurrentExercise());
-        assertEquals(SQUAT_SECONDS, provider.getCalls().size());
+        // one sample at rest for each second of the rest (A-19): the patient recovers
+        assertEquals(SQUAT_SECONDS + mode.rest, provider.getCalls().size());
     }
 
     @Test

@@ -69,6 +69,8 @@ public final class ProtocolRun {
     static final String CANNOT_SKIP_MODULE_MESSAGE = "The current module cannot be skipped now.";
     static final String NOT_MOVABLE_MESSAGE = "No upcoming exercise to move at position ";
     static final String CANNOT_STOP_MESSAGE = "The protocol run cannot be stopped now.";
+    /** The patient does not work during a rest: the simulator gets no intensity. */
+    static final int REST_INTENSITY = 0;
 
     private final List<Exercise> sequence;
     /**
@@ -205,9 +207,10 @@ public final class ProtocolRun {
     }
 
     /**
-     * One step of {@link ExerciseSession#TICK_SECONDS}: during a rest the countdown moves and the
-     * next exercise starts at 0; otherwise the current session ticks, and when it is Completed
-     * the run moves on. After the end the tick is ignored.
+     * One step of {@link ExerciseSession#TICK_SECONDS}: during a rest the patient recovers (the
+     * telemetry continues at rest, as in Safety-Paused, D-12), the countdown moves and the next
+     * exercise starts at 0; otherwise the current session ticks, and when it is Completed the run
+     * moves on. After the end the tick is ignored.
      *
      * @throws IllegalStateException if the run has not started
      */
@@ -219,6 +222,7 @@ public final class ProtocolRun {
             return;
         }
         if (restSecondsLeft > 0) {
+            sampleAtRest();
             restSecondsLeft -= ExerciseSession.TICK_SECONDS;
             if (restSecondsLeft <= 0) {
                 startPlanned();
@@ -558,6 +562,16 @@ public final class ProtocolRun {
     }
 
     /** After a Completed exercise: the end, or the rest from the mode and the next exercise. */
+     /**
+     * One sample of the rest between two exercises (A-19, US-33): the simulator is asked with
+     * {@code resting = true}, so heart rate and fatigue go down, and the listeners (the monitor)
+     * show them. No session is running, so the run sends the sample itself.
+     */
+    private void sampleAtRest() {
+        TelemetrySample sample = provider.next(ExerciseSession.TICK_SECONDS, REST_INTENSITY, true);
+        listeners.forEach(listener -> listener.onSample(sample));
+    }
+    
     private void moveOn() {
         previous = resultOfCurrent();
         if (!goTo(position + 1)) {
