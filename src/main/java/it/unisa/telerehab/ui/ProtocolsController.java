@@ -1,5 +1,7 @@
 package it.unisa.telerehab.ui;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -28,6 +30,7 @@ import it.unisa.telerehab.model.ExerciseItem;
 import it.unisa.telerehab.model.ParameterOverrides;
 import it.unisa.telerehab.model.ProtocolItem;
 import it.unisa.telerehab.model.TherapyModule;
+import it.unisa.telerehab.persistence.ProtocolFileStore;
 import it.unisa.telerehab.model.TherapyProtocol;
 import it.unisa.telerehab.service.ExerciseCatalog;
 import it.unisa.telerehab.service.ProtocolService;
@@ -60,6 +63,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 
@@ -95,6 +99,13 @@ public class ProtocolsController {
     static final String SESSION_ACTIVITY_REQUIRED_MESSAGE = "Session activity is required.";
 
     static final String NO_PROTOCOLS_MESSAGE = "No protocols yet. Click '+ New' to create one.";
+    // A-24 (US-47): saving the selected protocol to a JSON file (D-18, D-44).
+    static final String SAVE_WINDOW_TITLE = "Save protocol to file";
+    static final String PROTOCOL_FILES = "Protocol files (*.json)";
+    static final String PROTOCOL_FILE_PATTERN = "*.json";
+    static final String PROTOCOL_FILE_EXTENSION = ".json";
+    static final String UNSAFE_FILE_NAME_CHARACTERS = "[\\\\/:*?\"<>|]";
+    static final String SAVE_ERROR_TITLE = "Protocol not saved";
     static final String NO_SELECTION_TITLE = "No protocol selected";
     static final String NO_SELECTION_MESSAGE = "Select a protocol to see its exercises.";
     static final String EMPTY_PROTOCOL_MESSAGE =
@@ -179,6 +190,9 @@ public class ProtocolsController {
     @FXML private ListView<ProtocolItem> itemList;
     @FXML private Label lastChangeLabel;
     @FXML private Button deleteButton;
+    @FXML private Button saveButton;
+    /** A-24: writes the selected protocol to a file; it has no state, so the view creates it. */
+    private final ProtocolFileStore fileStore = new ProtocolFileStore();
     @FXML private Button groupButton;
 
     /** C-31: the modules whose exercises are shown under their row (view state only). */
@@ -335,6 +349,39 @@ public class ProtocolsController {
                 .ifPresent(name -> run(new GroupCommand(protocol, positions, name)));
     }
 
+        /**
+     * A-24 (US-47): saves the selected protocol to a JSON file chosen by the user, with its
+     * modules and the data of its exercises (D-18). The protocol does not change, so Save is
+     * allowed also while a session runs.
+     */
+    @FXML
+    private void onSaveToFile() {
+        TherapyProtocol protocol = selectedProtocol();
+        if (protocol == null) {
+            return; // not reachable: the button is disabled in this case
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(SAVE_WINDOW_TITLE);
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter(PROTOCOL_FILES, PROTOCOL_FILE_PATTERN));
+        chooser.setInitialFileName(fileNameFor(protocol));
+        File file = chooser.showSaveDialog(protocolList.getScene().getWindow());
+        if (file == null) {
+            return; // the user cancelled
+        }
+        try {
+            fileStore.save(protocol, catalog::findById, file.toPath());
+        } catch (IOException | IllegalArgumentException e) {
+            showMessage(Alert.AlertType.ERROR, SAVE_ERROR_TITLE, e.getMessage());
+        }
+    }
+
+    /** @return the protocol name as a file name, for example "Cardio start.json" */
+    private static String fileNameFor(TherapyProtocol protocol) {
+        return protocol.getName().replaceAll(UNSAFE_FILE_NAME_CHARACTERS, "_")
+                + PROTOCOL_FILE_EXTENSION;
+    }
+    
     @FXML
     private void onDeleteProtocol() {
         TherapyProtocol protocol = selectedProtocol();
@@ -466,6 +513,7 @@ public class ProtocolsController {
         TherapyProtocol protocol = selectedProtocol();
         boolean none = protocol == null;
         deleteButton.setDisable(none);
+        saveButton.setDisable(none); // A-24: saving does not change the protocol, so no lock
         addButton.setDisable(none);
         startButton.setDisable(none);
         if (none) {

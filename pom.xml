@@ -16,6 +16,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <javafx.version>21.0.5</javafx.version>
         <junit.jupiter.version>5.10.2</junit.jupiter.version>
+        <gson.version>2.13.1</gson.version>
         <main.class>it.unisa.telerehab.app.MainApp</main.class>
     </properties>
 
@@ -30,6 +31,13 @@
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-fxml</artifactId>
             <version>${javafx.version}</version>
+        </dependency>
+
+        <!-- JSON files of protocols and module libraries (US-47..US-50, D-44) -->
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>${gson.version}</version>
         </dependency>
 
         <!-- Unit tests -->

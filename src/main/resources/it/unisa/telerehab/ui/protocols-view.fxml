@@ -21,6 +21,7 @@
            (US-51); a module is one row that expands to show its exercises, with Ungroup (US-52)
            and Duplicate (US-53).
     Sprint 3 (B-25, US-60): the Home button (home-button.fxml) before the title goes back to Home.
+    Sprint 3 (A-24, US-47): "Save to file" writes the selected protocol to a JSON file (D-18, D-44).
     Styles come from the common stylesheet telerehab.css (A-17, D-35): only its style classes here.
 -->
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
@@ -64,6 +65,7 @@
                 <Label fx:id="lastChangeLabel" styleClass="muted" wrapText="true"
                        HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
                 <Button fx:id="groupButton" text="Group selected" onAction="#onGroup"/>
+                <Button fx:id="saveButton" text="Save to file" onAction="#onSaveToFile"/>
                 <Button fx:id="deleteButton" text="Delete protocol" onAction="#onDeleteProtocol"
                         styleClass="button-danger"/>
             </HBox>
