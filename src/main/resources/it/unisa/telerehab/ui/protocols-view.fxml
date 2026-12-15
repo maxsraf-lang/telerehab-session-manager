@@ -22,6 +22,7 @@
            and Duplicate (US-53).
     Sprint 3 (B-25, US-60): the Home button (home-button.fxml) before the title goes back to Home.
     Sprint 3 (A-24, US-47): "Save to file" writes the selected protocol to a JSON file (D-18, D-44).
+    Sprint 3 (A-25, US-48): "Load from file", under the list, adds a protocol from a JSON file.
     Styles come from the common stylesheet telerehab.css (A-17, D-35): only its style classes here.
 -->
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
@@ -42,6 +43,7 @@
                 <Button text="+ New" onAction="#onNewProtocol"/>
             </HBox>
             <ListView fx:id="protocolList" VBox.vgrow="ALWAYS"/>
+            <Button text="Load from file" onAction="#onLoadFromFile" maxWidth="Infinity"/>
         </VBox>
     </left>
 

@@ -119,7 +119,7 @@ public class MainApp extends Application {
                         () -> new ExerciseFormController(catalog))
                 .register(ProtocolsController.class,
                         () -> new ProtocolsController(protocolService, catalog, viewLoader,
-                                sessionActivity))
+                        sessionActivity, profileRegistry))
                 .register(ProtocolFormController.class,
                         () -> new ProtocolFormController(protocolService, profileRegistry))
                 .register(StartSessionController.class,

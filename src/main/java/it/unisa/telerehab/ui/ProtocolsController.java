@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import edu.unisa.medsim.ClinicalProfileRegistry;
 import it.unisa.telerehab.command.AddExerciseCommand;
 import it.unisa.telerehab.command.CommandHistory;
 import it.unisa.telerehab.command.DuplicateModuleCommand;
@@ -106,6 +107,10 @@ public class ProtocolsController {
     static final String PROTOCOL_FILE_EXTENSION = ".json";
     static final String UNSAFE_FILE_NAME_CHARACTERS = "[\\\\/:*?\"<>|]";
     static final String SAVE_ERROR_TITLE = "Protocol not saved";
+    // A-25 (US-48): loading a protocol from a JSON file (D-18).
+    static final String LOAD_WINDOW_TITLE = "Load protocol from file";
+    static final String LOAD_ERROR_TITLE = "Protocol not loaded";
+    static final String PROFILE_REGISTRY_REQUIRED_MESSAGE = "Profile registry is required.";
     static final String NO_SELECTION_TITLE = "No protocol selected";
     static final String NO_SELECTION_MESSAGE = "Select a protocol to see its exercises.";
     static final String EMPTY_PROTOCOL_MESSAGE =
@@ -198,8 +203,12 @@ public class ProtocolsController {
     /** C-31: the modules whose exercises are shown under their row (view state only). */
     private final Set<TherapyModule> expandedModules = new HashSet<>();
 
+    /** A-25: turns the profile name written in a protocol file into the profile. */
+    private final ClinicalProfileRegistry profileRegistry;
+
     public ProtocolsController(ProtocolService protocolService, ExerciseCatalog catalog,
-                               ViewLoader viewLoader, SessionActivity sessionActivity) {
+                               ViewLoader viewLoader, SessionActivity sessionActivity,
+                               ClinicalProfileRegistry profileRegistry) {
         if (protocolService == null) {
             throw new IllegalArgumentException(PROTOCOL_SERVICE_REQUIRED_MESSAGE);
         }
@@ -212,10 +221,14 @@ public class ProtocolsController {
         if (sessionActivity == null) {
             throw new IllegalArgumentException(SESSION_ACTIVITY_REQUIRED_MESSAGE);
         }
+        if (profileRegistry == null) {
+            throw new IllegalArgumentException(PROFILE_REGISTRY_REQUIRED_MESSAGE);
+        }
         this.protocolService = protocolService;
         this.sessionActivity = sessionActivity;
         this.catalog = catalog;
         this.viewLoader = viewLoader;
+        this.profileRegistry = profileRegistry;
         this.exerciseNames = this::nameOf;
     }
 
@@ -380,6 +393,31 @@ public class ProtocolsController {
     private static String fileNameFor(TherapyProtocol protocol) {
         return protocol.getName().replaceAll(UNSAFE_FILE_NAME_CHARACTERS, "_")
                 + PROTOCOL_FILE_EXTENSION;
+    }
+
+    /**
+     * A-25 (US-48): loads a protocol from a JSON file chosen by the user and selects it. The
+     * exercises missing in the catalog are added (D-18); a name already in use or an invalid
+     * file is refused with a message, and then nothing changes.
+     */
+    @FXML
+    private void onLoadFromFile() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(LOAD_WINDOW_TITLE);
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter(PROTOCOL_FILES, PROTOCOL_FILE_PATTERN));
+        File file = chooser.showOpenDialog(protocolList.getScene().getWindow());
+        if (file == null) {
+            return; // the user cancelled
+        }
+        try {
+            TherapyProtocol loaded = fileStore.load(file.toPath(), catalog, protocolService,
+                    profileRegistry::findByName);
+            refreshProtocols();
+            protocolList.getSelectionModel().select(loaded);
+        } catch (IOException | IllegalArgumentException e) {
+            showMessage(Alert.AlertType.ERROR, LOAD_ERROR_TITLE, e.getMessage());
+        }
     }
     
     @FXML
