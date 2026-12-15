@@ -3,6 +3,7 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ProgressBar?>
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
@@ -14,15 +15,21 @@
     session. Pause (D-17), Resume (D-18), Stop (D-19) and Skip (D-26) buttons, each enabled only
     when the session allows it. Styles come from the common stylesheet telerehab.css (A-17,
     D-35).
+    A-19: countdown of the rest of the Adaptive mode, Stop enabled also during the rest.
+    A-21: line "Reduced from ... to ..." when the Adaptive mode reduced the current exercise.
+    A-23: progress bar of the exercise, larger values and the status of heart rate, fatigue and
+    pain with its limit, coloured by a style class (D-39).
 -->
 <VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="it.unisa.telerehab.ui.SessionMonitorController"
-      spacing="12" prefWidth="380">
+      spacing="12" prefWidth="520">
     <padding>
         <Insets top="16" right="16" bottom="16" left="16"/>
     </padding>
 
     <Label fx:id="exerciseNameLabel" styleClass="section-title" wrapText="true"/>
+
+    <Label fx:id="reductionLabel" styleClass="muted" wrapText="true"/>
 
     <HBox spacing="8" alignment="CENTER_LEFT">
         <Label text="Next" styleClass="strong"/>
@@ -38,6 +45,10 @@
         <Label fx:id="stateLabel"/>
     </HBox>
 
+    <HBox fx:id="restRow" spacing="8" alignment="CENTER_LEFT">
+        <Label fx:id="restLabel" styleClass="rest,mono"/>
+    </HBox>
+
     <HBox spacing="8" alignment="CENTER_LEFT">
         <Label text="Elapsed" styleClass="strong"/>
         <Label fx:id="elapsedValue" styleClass="mono"/>
@@ -49,23 +60,29 @@
         <Label fx:id="remainingValue" styleClass="mono"/>
     </HBox>
 
+    <ProgressBar fx:id="exerciseProgress" progress="0" maxWidth="Infinity" minHeight="-Infinity"/>
+
     <GridPane hgap="12" vgap="8" styleClass="card">
         <columnConstraints>
-            <ColumnConstraints minWidth="120"/>
+            <ColumnConstraints minWidth="100"/>
+            <ColumnConstraints minWidth="110"/>
             <ColumnConstraints hgrow="ALWAYS"/>
         </columnConstraints>
 
         <Label text="Heart rate" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
-        <Label fx:id="heartRateValue" styleClass="mono" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+        <Label fx:id="heartRateValue" styleClass="mono,vital-value" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+        <Label fx:id="heartRateStatus" minWidth="-Infinity" GridPane.rowIndex="0" GridPane.columnIndex="2"/>
 
         <Label text="SpO2" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
-        <Label fx:id="spo2Value" styleClass="mono" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+        <Label fx:id="spo2Value" styleClass="mono,vital-value" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
 
         <Label text="Fatigue" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
-        <Label fx:id="fatigueValue" styleClass="mono" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+        <Label fx:id="fatigueValue" styleClass="mono,vital-value" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+        <Label fx:id="fatigueStatus" GridPane.rowIndex="2" GridPane.columnIndex="2"/>
 
         <Label text="Pain" GridPane.rowIndex="3" GridPane.columnIndex="0"/>
-        <Label fx:id="painValue" styleClass="mono" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+        <Label fx:id="painValue" styleClass="mono,vital-value" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+        <Label fx:id="painStatus" minWidth="-Infinity" GridPane.rowIndex="3" GridPane.columnIndex="2"/>
     </GridPane>
 
     <fx:include fx:id="sessionPlan" source="session-plan-view.fxml"/>

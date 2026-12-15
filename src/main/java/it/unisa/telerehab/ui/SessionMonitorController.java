@@ -9,14 +9,17 @@ import it.unisa.telerehab.session.ExerciseSession;
 import it.unisa.telerehab.session.ProtocolRun;
 import it.unisa.telerehab.session.SessionListener;
 import it.unisa.telerehab.session.SessionStateType;
+import it.unisa.telerehab.session.VitalStatus;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.fxml.FXML;
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.HBox;
 import javafx.stage.WindowEvent;
 import javafx.util.Duration;
@@ -46,6 +49,12 @@ import javafx.util.Duration;
  * When the session enters Safety-Paused, an alert lists every cause with its value and limit
  * (US-24, US-25, A-15). After a safety pause, Resume is enabled too, but it asks the clinician
  * to confirm and then calls {@code confirmResume()} instead of {@code resume()} (US-26, A-16).
+ * <p>
+ * Adaptive mode and readability (A-19, A-21, A-23): during the rest between two exercises a line
+ * counts it down and Stop ends the whole run ({@link ProtocolRun#stop()}); a line shows when the
+ * current exercise was reduced; a bar shows the progress of the exercise; heart rate, fatigue and
+ * pain show their status with the limit, coloured by a style class of telerehab.css (D-39). The
+ * texts come from {@link VitalSignsText}, so they are unit tested without JavaFX.
  */
 public class SessionMonitorController implements SessionListener {
 
@@ -80,6 +89,13 @@ public class SessionMonitorController implements SessionListener {
     @FXML private Button resumeButton;
     @FXML private Button stopButton;
     @FXML private Button skipButton;
+    @FXML private Label reductionLabel;
+    @FXML private HBox restRow;
+    @FXML private Label restLabel;
+    @FXML private ProgressBar exerciseProgress;
+    @FXML private Label heartRateStatus;
+    @FXML private Label fatigueStatus;
+    @FXML private Label painStatus;
 
     /** The session of the current exercise. */
     private ExerciseSession session;
@@ -93,6 +109,8 @@ public class SessionMonitorController implements SessionListener {
         spo2Value.setText(NO_VALUE);
         fatigueValue.setText(NO_VALUE);
         painValue.setText(NO_VALUE);
+        showRow(restRow, false);
+        showRow(reductionLabel, false);
     }
 
     /**
@@ -159,6 +177,30 @@ public class SessionMonitorController implements SessionListener {
         if (cycles) {
             cycleLabel.setText(cycleText(run.getCurrentCycle(), run.getTotalCycles()));
         }
+        showAdaptiveMode();
+    }
+
+    /**
+     * Rest countdown (A-19) and reduction of the current exercise (A-21) of the Adaptive mode;
+     * both hidden for a single exercise and when there is nothing to show.
+     */
+    private void showAdaptiveMode() {
+        int restSeconds = run == null ? 0 : run.getRestSecondsLeft();
+        showRow(restRow, restSeconds > 0);
+        if (restSeconds > 0) {
+            restLabel.setText(VitalSignsText.restText(restSeconds));
+        }
+        String reduction = run == null ? VitalSignsText.NO_REDUCTION
+                : VitalSignsText.reductionText(run.getPlannedCurrentExercise(),
+                        run.getCurrentExercise());
+        reductionLabel.setText(reduction);
+        showRow(reductionLabel, !reduction.isEmpty());
+    }
+
+    /** Shows or hides a node, and frees its space when hidden. */
+    private static void showRow(Node row, boolean visible) {
+        row.setVisible(visible);
+        row.setManaged(visible);
     }
 
     /**
@@ -184,12 +226,28 @@ public class SessionMonitorController implements SessionListener {
         spo2Value.setText(TelemetryText.spo2(sample.getSpo2Percentage()));
         fatigueValue.setText(TelemetryText.fatigue(sample.getFatigueIndex()));
         painValue.setText(TelemetryText.pain(sample.getPainScore()));
+        int maxSafeHeartRate = session.getCurrentExercise().getMaxSafeHeartRate();
+        showStatus(heartRateStatus,
+                VitalStatus.ofHeartRate(sample.getHeartRateBpm(), maxSafeHeartRate),
+                VitalSignsText.heartRateStatus(sample.getHeartRateBpm(), maxSafeHeartRate));
+        showStatus(fatigueStatus, VitalStatus.ofFatigue(sample.getFatigueIndex()),
+                VitalSignsText.fatigueStatus(sample.getFatigueIndex()));
+        showStatus(painStatus, VitalStatus.ofPain(sample.getPainScore()),
+                VitalSignsText.painStatus(sample.getPainScore()));
+    }
+
+    /** Text and colour of a status (D-39): the old style class is replaced by the new one. */
+    private static void showStatus(Label label, VitalStatus status, String text) {
+        label.setText(text);
+        label.getStyleClass().removeAll(VitalSignsText.STATUS_STYLES);
+        label.getStyleClass().add(VitalSignsText.styleClass(status));
     }
 
     @Override
     public void onTimeChanged(int elapsedSeconds, int remainingSeconds) {
         elapsedValue.setText(DurationText.minutesSeconds(elapsedSeconds));
         remainingValue.setText(DurationText.minutesSeconds(remainingSeconds));
+        exerciseProgress.setProgress(VitalSignsText.progress(elapsedSeconds, remainingSeconds));
     }
 
     @Override
@@ -253,7 +311,7 @@ public class SessionMonitorController implements SessionListener {
     private void updateButtons() {
         pauseButton.setDisable(!session.canPause());
         resumeButton.setDisable(!(session.canResume() || session.canConfirmResume()));
-        stopButton.setDisable(!session.canStop());
+        stopButton.setDisable(!canStop());
         skipButton.setDisable(run == null || !run.canSkip());
     }
 
@@ -265,7 +323,7 @@ public class SessionMonitorController implements SessionListener {
         if (session == null || !isInProgress()) {
             return;
         }
-        if (session.canStop() && confirmStop()) {
+        if (canStop() && confirmStop()) {
             stopIfStillPossible();
         } else {
             event.consume();
@@ -278,11 +336,24 @@ public class SessionMonitorController implements SessionListener {
     }
 
     /**
+     * @return true if Stop is allowed: for a protocol the run decides, so Stop works also
+     *         during a rest (A-19); for a single exercise its session decides (D-19)
+     */
+    private boolean canStop() {
+        return run != null ? run.canStop() : session.canStop();
+    }
+
+    /**
      * The session keeps running while the confirmation is open, so it may have completed in the
-     * meantime: then there is nothing left to stop.
+     * meantime: then there is nothing left to stop. A protocol is stopped as a whole (A-19).
      */
     private void stopIfStillPossible() {
-        if (session.canStop()) {
+        if (!canStop()) {
+            return;
+        }
+        if (run != null) {
+            run.stop();
+        } else {
             session.stop();
         }
     }

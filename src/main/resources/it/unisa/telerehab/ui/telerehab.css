@@ -28,6 +28,8 @@
     -tr-accent-soft: #E2F1EF;   /* chips, selected rows */
     -tr-danger: #C2410C;        /* safety alerts, destructive actions */
     -tr-danger-soft: #FBE3D6;   /* background of alerts */
+    -tr-warning: #A16207;       /* vital sign near its limit (A-23) */
+    -tr-warning-soft: #FEF3C7;  /* background of a vital sign near its limit */
 
     /* JavaFX (Modena) colours mapped to the palette, so the standard controls follow it */
     -fx-accent: -tr-accent;
@@ -278,5 +280,42 @@
 
 .safety-alert .header-panel .label {
     -fx-text-fill: -tr-danger;
+    -fx-font-weight: bold;
+}
+
+
+/* ---------- Session Monitor (A-19, A-21, A-23, D-39): status of the vital signs ---------- */
+
+.vital-value {                  /* the measured values, larger than the labels */
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+/* Status next to each value: colour plus text, never colour alone (D-39) */
+.vital-normal,
+.vital-near,
+.vital-over {
+    -fx-padding: 2 8 2 8;
+    -fx-background-radius: 10;
+    -fx-font-weight: bold;
+}
+
+.vital-normal {
+    -fx-text-fill: -tr-accent;
+    -fx-background-color: -tr-accent-soft;
+}
+
+.vital-near {
+    -fx-text-fill: -tr-warning;
+    -fx-background-color: -tr-warning-soft;
+}
+
+.vital-over {                   /* orange: the colour reserved for safety */
+    -fx-text-fill: -tr-danger;
+    -fx-background-color: -tr-danger-soft;
+}
+
+.rest {                         /* countdown of the rest of the Adaptive mode (A-19) */
+    -fx-text-fill: -tr-accent;
     -fx-font-weight: bold;
 }
