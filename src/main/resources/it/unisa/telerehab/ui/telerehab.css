@@ -25,7 +25,8 @@
     -tr-border: #DCE3E7;        /* card and table borders */
     -tr-accent: #0F766E;        /* primary actions, selection */
     -tr-accent-dark: #0F5F59;   /* primary action on hover */
-    -tr-accent-soft: #E2F1EF;   /* chips, selected rows */
+    -tr-accent-soft: #E2F1EF;   /* chips, selected rows (list not focused) */
+    -tr-accent-select: #C9E7E2; /* selected rows (list focused) */
     -tr-danger: #C2410C;        /* safety alerts, destructive actions */
     -tr-danger-soft: #FBE3D6;   /* background of alerts */
     -tr-warning: #A16207;       /* vital sign near its limit (A-23) */
@@ -36,7 +37,8 @@
     -fx-focus-color: -tr-accent;
     -fx-faint-focus-color: transparent;
     -fx-text-base-color: -tr-ink;
-    -fx-selection-bar: -tr-accent;                  /* selected row, focused list */
+    /* Light selection: the labels of a row (.muted, .chip) keep their colours and stay readable */
+    -fx-selection-bar: -tr-accent-select;           /* selected row, focused list */
     -fx-selection-bar-non-focused: -tr-accent-soft; /* selected row, list not focused */
 
     -fx-background-color: -tr-bg;
@@ -52,13 +54,13 @@
 }
 
 .section-title {                /* title of a tab */
-    -fx-font-size: 16px;
+    -fx-font-size: 22px;
     -fx-font-weight: bold;
     -fx-text-fill: -tr-ink;
 }
 
 .subsection-title {             /* title of a panel inside a tab */
-    -fx-font-size: 14px;
+    -fx-font-size: 16px;
     -fx-font-weight: bold;
     -fx-text-fill: -tr-ink;
 }
@@ -83,10 +85,10 @@
 
 .card {
     -fx-background-color: -tr-surface;
-    -fx-background-radius: 8;
+    -fx-background-radius: 12;
     -fx-border-color: -tr-border;
-    -fx-border-radius: 8;
-    -fx-padding: 12;
+    -fx-border-radius: 12;
+    -fx-padding: 16;
 }
 
 /* ---------- Buttons ---------- */
@@ -100,11 +102,12 @@
 .menu-button {
     -fx-background-color: -tr-surface;
     -fx-background-insets: 0;
-    -fx-background-radius: 6;
+    -fx-background-radius: 8;
     -fx-border-color: -tr-border;
-    -fx-border-radius: 6;
+    -fx-border-radius: 8;
     -fx-text-fill: -tr-ink;
-    -fx-padding: 6 12 6 12;
+    -fx-font-weight: bold;
+    -fx-padding: 8 16 8 16;
     -fx-cursor: hand;
 }
 
@@ -219,6 +222,25 @@
     -fx-padding: 6 8 6 8;
 }
 
+/* Selected row (C-42): light background with a teal bar on the left and dark text, so the
+   labels of a row (.muted, .chip) stay readable; a bit darker when the list has the focus */
+.list-cell:filled:selected,
+.table-row-cell:filled:selected {
+    -fx-background-color: -tr-accent, -fx-selection-bar-non-focused;
+    -fx-background-insets: 0, 0 0 0 4;
+    -fx-text-fill: -tr-ink;
+}
+
+.list-view:focused > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected,
+.table-view:focused .table-row-cell:filled:selected {
+    -fx-background-color: -tr-accent, -fx-selection-bar;
+    -fx-background-insets: 0, 0 0 0 4;
+}
+
+.table-row-cell:filled:selected .table-cell {
+    -fx-text-fill: -tr-ink;
+}
+
 .table-view .column-header-background,
 .table-view .column-header,
 .table-view .filler {
@@ -230,7 +252,11 @@
     -fx-font-weight: bold;
 }
 
-/* ---------- Tabs of the main window (C-41): flat, the selected one underlined ---------- */
+/* ---------- Tabs of the main window (C-41, C-42): pills, the selected one tinted ---------- */
+
+.tab-pane > .tab-header-area {
+    -fx-padding: 10 24 10 24;
+}
 
 .tab-pane > .tab-header-area > .tab-header-background {
     -fx-background-color: -tr-surface;
@@ -239,26 +265,35 @@
 
 .tab-pane > .tab-header-area > .headers-region > .tab {
     -fx-background-color: transparent;
-    -fx-background-radius: 0;
+    -fx-background-radius: 8;
     -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:hover {
+    -fx-background-color: -tr-bg;
 }
 
 .tab-pane > .tab-header-area > .headers-region > .tab:selected {
-    -fx-border-color: transparent transparent -tr-accent transparent;
-    -fx-border-width: 0 0 3 0;
+    -fx-background-color: -tr-accent-soft;
 }
 
 .tab-pane > .tab-header-area > .headers-region > .tab .tab-label {
     -fx-text-fill: -tr-muted;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
 }
 
 .tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-label {
-    -fx-text-fill: -tr-ink;
-    -fx-font-weight: bold;
+    -fx-text-fill: -tr-accent-dark;
 }
 
 .tab-pane > .tab-header-area > .headers-region > .tab .focus-indicator {
     -fx-border-color: transparent;
+}
+
+.tab-pane > .tab-content-area {
+    -fx-background-color: -tr-bg;
 }
 
 /* ---------- Chips (clinical tags extend this class in tags.css, B-17) ---------- */
@@ -318,4 +353,221 @@
 .rest {                         /* countdown of the rest of the Adaptive mode (A-19) */
     -fx-text-fill: -tr-accent;
     -fx-font-weight: bold;
+}
+
+/* ======================================================================================
+ * C-42: closer to the interface design (Telerehab_Session_Manager_proposta_di_interfaccia).
+ * CSS only: the views and the controllers do not change. Rules on an #id refer to the fx:id
+ * of the view named in the comment.
+ * ====================================================================================== */
+
+/* ---------- Tables: tall rows, no grid, small grey headers ---------- */
+
+.table-view .column-header-background,
+.table-view .column-header,
+.table-view .filler {
+    -fx-background-color: -tr-surface;
+}
+
+.table-view .column-header {
+    -fx-border-color: transparent transparent -tr-border transparent;
+    -fx-padding: 8 0 8 0;
+}
+
+.table-view .column-header .label {
+    -fx-font-size: 11px;
+    -fx-alignment: CENTER_LEFT;
+}
+
+.table-row-cell {
+    -fx-cell-size: 52;
+    -fx-background-color: -tr-surface;
+    -fx-border-color: transparent transparent -tr-border transparent;
+}
+
+.table-row-cell:filled:hover {
+    -fx-background-color: -tr-bg;
+}
+
+.table-row-cell:filled:selected:hover {
+    -fx-background-color: -tr-accent, -fx-selection-bar-non-focused;
+}
+
+.table-row-cell .table-cell {
+    -fx-border-color: transparent;
+    -fx-padding: 0 12 0 12;
+    -fx-alignment: CENTER_LEFT;
+}
+
+/* ---------- Progress bar of the exercise ---------- */
+
+.progress-bar > .track {
+    -fx-background-color: #E3E9EC;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+}
+
+.progress-bar > .bar {
+    -fx-background-color: -tr-accent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-padding: 4;
+}
+
+/* ---------- Check boxes ---------- */
+
+.check-box > .box {
+    -fx-background-color: -tr-border, -tr-surface;
+    -fx-background-radius: 4;
+}
+
+.check-box:selected > .box {
+    -fx-background-color: -tr-accent;
+}
+
+.check-box:selected > .box > .mark {
+    -fx-background-color: white;
+}
+
+/* ---------- Thin scroll bars ---------- */
+
+.scroll-bar:vertical,
+.scroll-bar:horizontal {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar > .thumb {
+    -fx-background-color: #C5D0D6;
+    -fx-background-radius: 6;
+    -fx-background-insets: 2;
+}
+
+.scroll-bar > .increment-button,
+.scroll-bar > .decrement-button {
+    -fx-padding: 0;
+}
+
+.scroll-bar > .increment-button > .increment-arrow,
+.scroll-bar > .decrement-button > .decrement-arrow {
+    -fx-shape: " ";
+    -fx-padding: 0;
+}
+
+/* ---------- Dialogs ---------- */
+
+.dialog-pane {
+    -fx-background-color: -tr-surface;
+}
+
+.dialog-pane > .header-panel {
+    -fx-background-color: -tr-bg;
+    -fx-padding: 14 20 14 20;
+}
+
+.dialog-pane > .header-panel .label {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.dialog-pane > .content {
+    -fx-padding: 16 20 16 20;
+}
+
+.dialog-pane > .button-bar > .container {
+    -fx-padding: 12 20 16 20;
+}
+
+/* ---------- Protocols (protocols-view.fxml): one card per protocol, numbered rows ---------- */
+
+#protocolList {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+#protocolList .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 14 16 14 16;
+}
+
+#protocolList .list-cell:filled {
+    -fx-background-color: -tr-border, -tr-surface;
+    -fx-background-insets: 4 0 4 0, 5 1 5 1;
+    -fx-background-radius: 10, 9;
+}
+
+#protocolList .list-cell:filled:selected {  /* the id wins over the selection rule above */
+    -fx-background-color: -tr-accent, -tr-surface;
+    -fx-background-insets: 4 0 4 0, 6 2 6 2;
+    -fx-background-radius: 10, 8;
+}
+
+#itemList .list-cell {
+    -fx-padding: 10 12 10 12;
+    -fx-border-color: transparent transparent -tr-border transparent;
+}
+
+#itemList .chip,
+#upcomingList .chip {                       /* position number of a row */
+    -fx-background-radius: 6;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 4 9 4 9;
+}
+
+/* ---------- Session Monitor (session-monitor-view.fxml) ---------- */
+
+#exerciseNameLabel {
+    -fx-font-size: 26px;
+}
+
+#stateLabel {                               /* state as a pill, as in the design */
+    -fx-background-color: -tr-accent-soft;
+    -fx-text-fill: -tr-accent-dark;
+    -fx-background-radius: 999;
+    -fx-padding: 4 12 4 12;
+    -fx-font-weight: bold;
+}
+
+#elapsedValue,
+#remainingValue {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+}
+
+.vital-value {
+    -fx-font-size: 30px;
+}
+
+#pauseButton {                              /* main action of a running session */
+    -fx-background-color: -tr-accent;
+    -fx-border-color: -tr-accent;
+    -fx-text-fill: white;
+}
+
+#pauseButton:hover {
+    -fx-background-color: -tr-accent-dark;
+    -fx-border-color: -tr-accent-dark;
+}
+
+#stopButton {                               /* ends the session: outlined in the safety colour */
+    -fx-text-fill: -tr-danger;
+    -fx-border-color: -tr-danger;
+}
+
+#stopButton:hover {
+    -fx-background-color: -tr-danger-soft;
+    -fx-border-color: -tr-danger;
+    -fx-text-fill: -tr-danger;
+}
+
+/* ---------- Safety pause alert (A-15): keeps its orange header over the dialog rule above ---------- */
+
+.dialog-pane.safety-alert > .header-panel,
+.safety-alert .header-panel {
+    -fx-background-color: -tr-danger-soft;
+    -fx-padding: 16 20 16 20;
+}
+
+.safety-alert .header-panel .label {
+    -fx-font-size: 18px;
 }
